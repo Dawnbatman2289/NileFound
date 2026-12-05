@@ -24,6 +24,14 @@ if ('serviceWorker' in navigator) {
     navigator.serviceWorker
       .getRegistrations()
       .then((registrations) => Promise.all(registrations.map((registration) => registration.unregister())))
+      .then(() => {
+        if ('caches' in window) {
+          return caches.keys().then((keys) =>
+            Promise.all(keys.filter((k) => k.startsWith('nilefound-')).map((k) => caches.delete(k)))
+          );
+        }
+        return undefined;
+      })
       .catch((err) => reportError('Service worker cleanup failed', err));
   }
 }

@@ -299,6 +299,33 @@ test('claim creation requires deterministic ID, blocks self-claims, lets finder 
   await assertSucceeds(getDoc(doc(finderDb, `claims/${claimId}`)));
   await assertFails(getDoc(doc(claimantDb, 'items/foundPhone1/private/details')));
 
+  // Second student can still submit a competing claim while item is claim_requested
+  const intruderClaimId = `foundPhone1_${INTRUDER_UID}`;
+  const competingBatch = writeBatch(intruderDb);
+  competingBatch.set(doc(intruderDb, `claims/${intruderClaimId}`), {
+    itemId: 'foundPhone1',
+    itemTitle: 'Black Android Phone',
+    claimantId: INTRUDER_UID,
+    finderId: FINDER_UID,
+    status: 'pending',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  competingBatch.set(doc(intruderDb, `items/foundPhone1/privateClaims/${intruderClaimId}`), {
+    itemId: 'foundPhone1',
+    claimId: intruderClaimId,
+    claimantId: INTRUDER_UID,
+    claimantName: 'Bello',
+    claimantEmail: INTRUDER_EMAIL,
+    submittedAnswer: 'Dark grey case',
+    createdAt: serverTimestamp(),
+  });
+  competingBatch.update(doc(intruderDb, 'items/foundPhone1'), {
+    status: 'claim_requested',
+    updatedAt: serverTimestamp(),
+  });
+  await assertSucceeds(competingBatch.commit());
+
   // Intruder cannot spoof claim_approved notification
   await assertFails(
     setDoc(doc(intruderDb, 'notifications/spoof1'), {
@@ -350,34 +377,36 @@ test('claim creation requires deterministic ID, blocks self-claims, lets finder 
   // Approved claimant can now read finder's handover contact details
   await assertSucceeds(getDoc(doc(claimantDb, 'items/foundPhone1/private/details')));
 
-  // Second student can still submit a competing claim while item is claim_requested
-  const intruderClaimId = `foundPhone1_${INTRUDER_UID}`;
-  const competingBatch = writeBatch(intruderDb);
-  competingBatch.set(doc(intruderDb, `claims/${intruderClaimId}`), {
+  // Another student cannot file a new claim once the item is already verified
+  const fourthUid = 'studentFourth04';
+  const fourthEmail = 'fourth@nileuniversity.edu.ng';
+  const fourthDb = testEnv.authenticatedContext(fourthUid, verifiedToken(fourthEmail)).firestore();
+  const lateClaimId = `foundPhone1_${fourthUid}`;
+  const lateBatch = writeBatch(fourthDb);
+  lateBatch.set(doc(fourthDb, `claims/${lateClaimId}`), {
     itemId: 'foundPhone1',
     itemTitle: 'Black Android Phone',
-    claimantId: INTRUDER_UID,
+    claimantId: fourthUid,
     finderId: FINDER_UID,
     status: 'pending',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
-  competingBatch.set(doc(intruderDb, `items/foundPhone1/privateClaims/${intruderClaimId}`), {
+  lateBatch.set(doc(fourthDb, `items/foundPhone1/privateClaims/${lateClaimId}`), {
     itemId: 'foundPhone1',
-    claimId: intruderClaimId,
-    claimantId: INTRUDER_UID,
-    claimantName: 'Bello',
-    claimantEmail: INTRUDER_EMAIL,
-    submittedAnswer: 'Dark grey case',
+    claimId: lateClaimId,
+    claimantId: fourthUid,
+    claimantName: 'Tunde',
+    claimantEmail: fourthEmail,
+    submittedAnswer: 'Gold ring case',
     createdAt: serverTimestamp(),
   });
-  competingBatch.update(doc(intruderDb, 'items/foundPhone1'), {
+  lateBatch.update(doc(fourthDb, 'items/foundPhone1'), {
     status: 'claim_requested',
     updatedAt: serverTimestamp(),
   });
-  await assertSucceeds(competingBatch.commit());
+  await assertFails(lateBatch.commit());
 
-  // Re-opening item to claim_requested or submitting another competing claim is tested on a fresh open item:
   // Cleanup by author
   await assertSucceeds(deleteDoc(doc(finderDb, 'items/foundPhone1')));
 });
@@ -1586,3 +1615,115 @@ test('mixed-case alphanumeric Nile student and invited staff emails work seamles
     })
   );
 });
+
+test('hardened owner status transitions, stale claim guards, unpaired claims, and private email anti-spoofing', async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const adminDb = ctx.firestore();
+    await setDoc(doc(adminDb, 'items/deskFound1'), {
+      title: 'Silver Keychain',
+      type: 'found',
+      category: 'keys',
+      description: 'Handed to main gate.',
+      location: 'Main Gate',
+      status: 'open',
+      holdingLocation: 'security_main_gate',
+      custodyStatus: 'confirmed',
+      authorId: FINDER_UID,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await setDoc(doc(adminDb, 'items/lostWallet1'), {
+      title: 'Brown Wallet',
+      type: 'lost',
+      category: 'other',
+      description: 'Lost near Library.',
+      location: 'Nile Main Library',
+      status: 'open',
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await setDoc(doc(adminDb, `claims/deskFound1_${CLAIMANT_UID}`), {
+      itemId: 'deskFound1',
+      itemTitle: 'Silver Keychain',
+      claimantId: CLAIMANT_UID,
+      finderId: FINDER_UID,
+      status: 'rejected',
+      resubmitted: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+  });
+
+  const finderDb = testEnv.authenticatedContext(FINDER_UID, verifiedToken(FINDER_EMAIL)).firestore();
+  const claimantDb = testEnv.authenticatedContext(CLAIMANT_UID, verifiedToken(CLAIMANT_EMAIL)).firestore();
+  const intruderDb = testEnv.authenticatedContext(INTRUDER_UID, verifiedToken(INTRUDER_EMAIL)).firestore();
+
+  // Denied: finder who dropped off item at campus desk cannot change item status directly
+  await assertFails(
+    updateDoc(doc(finderDb, 'items/deskFound1'), {
+      status: 'returned',
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // Denied: owner of lost item cannot set claim_requested or verified; Allowed: mark lost item returned
+  await assertFails(
+    updateDoc(doc(finderDb, 'items/lostWallet1'), {
+      status: 'verified',
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertSucceeds(
+    updateDoc(doc(finderDb, 'items/lostWallet1'), {
+      status: 'returned',
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // Denied: permanently rejected claimant cannot flip open item to claim_requested standalone
+  await assertFails(
+    updateDoc(doc(claimantDb, 'items/deskFound1'), {
+      status: 'claim_requested',
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // Denied: standalone claim without paired privateClaims and item transition
+  await assertFails(
+    setDoc(doc(intruderDb, `claims/deskFound1_${INTRUDER_UID}`), {
+      itemId: 'deskFound1',
+      itemTitle: 'Silver Keychain',
+      claimantId: INTRUDER_UID,
+      finderId: FINDER_UID,
+      status: 'pending',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // Denied: spoofing another student's authorEmail inside private/details on item create
+  const spoofBatch = writeBatch(finderDb);
+  spoofBatch.set(doc(finderDb, 'items/spoofEmailItem'), {
+    title: 'Black Umbrella',
+    type: 'found',
+    category: 'other',
+    description: 'Found in Block B.',
+    location: 'Block B',
+    status: 'open',
+    holdingLocation: 'finder_holding',
+    authorId: FINDER_UID,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  spoofBatch.set(doc(finderDb, 'items/spoofEmailItem/private/details'), {
+    itemId: 'spoofEmailItem',
+    authorId: FINDER_UID,
+    authorName: 'Chidera',
+    authorEmail: CLAIMANT_EMAIL,
+    createdAt: serverTimestamp(),
+  });
+  await assertFails(spoofBatch.commit());
+});
+

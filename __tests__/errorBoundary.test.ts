@@ -7,7 +7,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { ErrorBoundary } from '../src/components/ErrorBoundary.tsx';
+import { ErrorBoundary, SectionErrorBoundary } from '../src/components/ErrorBoundary.tsx';
+import { loadModuleWithRetry, isChunkLoadError, type LazyRetryEnvironment } from '../src/utils/lazyWithRetry.ts';
 
 class MockTextNode {
   nodeType = 3;
@@ -176,6 +177,160 @@ test('ErrorBoundary renders fallback UI on unhandledrejection window events', as
     assert.equal(prevented, true);
     assert.ok(container.textContent.includes('Something went wrong'));
     assert.ok(container.textContent.includes('Reload page'));
+  } finally {
+    await React.act(async () => {
+      root.unmount();
+    });
+    console.error = origConsoleError;
+    g.window = prevWindow;
+    g.document = prevDocument;
+    g.Node = prevNode;
+    g.HTMLElement = prevHTMLElement;
+    g.HTMLIFrameElement = prevHTMLIFrameElement;
+    g.IS_REACT_ACT_ENVIRONMENT = prevActEnv;
+  }
+});
+
+test('loadModuleWithRetry retries transient dynamic import errors before reloading', async () => {
+  const Dummy: React.FC = () => React.createElement('span', null, 'Loaded');
+  let attempts = 0;
+  let reloadCount = 0;
+  const env: LazyRetryEnvironment = {
+    reload: () => {
+      reloadCount += 1;
+    },
+    getLastReloadAt: () => null,
+    setLastReloadAt: () => {},
+    now: () => 50_000,
+    wait: async () => {},
+  };
+
+  const result = await loadModuleWithRetry(
+    async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        throw new TypeError('Failed to fetch dynamically imported module: /src/components/AdminPanel.tsx');
+      }
+      return { AdminPanel: Dummy };
+    },
+    (m) => m.AdminPanel,
+    env
+  );
+
+  assert.equal(attempts, 2);
+  assert.equal(reloadCount, 0);
+  assert.equal(result.default, Dummy);
+});
+
+test('loadModuleWithRetry triggers one guarded reload and prevents reload loops within cooldown', async () => {
+  let storedTs: number | null = null;
+  let reloadCount = 0;
+  const env: LazyRetryEnvironment = {
+    reload: () => {
+      reloadCount += 1;
+    },
+    getLastReloadAt: () => storedTs,
+    setLastReloadAt: (ts) => {
+      storedTs = ts;
+    },
+    now: () => 100_000,
+    wait: async () => {},
+  };
+
+  const failingLoader = async (): Promise<{ AdminPanel: React.FC }> => {
+    throw new TypeError('Failed to fetch dynamically imported module: /src/components/AdminPanel.tsx');
+  };
+
+  const raceWinner = await Promise.race([
+    loadModuleWithRetry(failingLoader, (m) => m.AdminPanel, env).then(() => 'resolved'),
+    new Promise<string>((resolve) => setTimeout(() => resolve('pending_reload'), 20)),
+  ]);
+
+  assert.equal(raceWinner, 'pending_reload');
+  assert.equal(reloadCount, 1);
+  assert.equal(storedTs, 100_000);
+
+  // Within the 15s cooldown, it must NOT reload again and must surface the error to SectionErrorBoundary.
+  await assert.rejects(
+    loadModuleWithRetry(failingLoader, (m) => m.AdminPanel, env),
+    /Failed to fetch dynamically imported module/
+  );
+  assert.equal(reloadCount, 1);
+  assert.equal(isChunkLoadError('Failed to fetch dynamically imported module: x'), true);
+  assert.equal(isChunkLoadError(new Error('Validation error')), false);
+});
+
+test('SectionErrorBoundary isolates lazy screen failure and resets when resetKey changes', async () => {
+  const g = globalThis as unknown as Record<string, unknown>;
+  const prevWindow = g.window;
+  const prevDocument = g.document;
+  const prevNode = g.Node;
+  const prevHTMLElement = g.HTMLElement;
+  const prevHTMLIFrameElement = g.HTMLIFrameElement;
+  const prevActEnv = g.IS_REACT_ACT_ENVIRONMENT;
+
+  const doc = new MockDocument();
+  const mockWin = {
+    document: doc,
+    HTMLIFrameElement: class {},
+    setTimeout: globalThis.setTimeout.bind(globalThis),
+    clearTimeout: globalThis.clearTimeout.bind(globalThis),
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  doc.defaultView = mockWin;
+  g.window = mockWin;
+  g.document = doc;
+  g.Node = MockElement;
+  g.HTMLElement = MockElement;
+  g.HTMLIFrameElement = mockWin.HTMLIFrameElement;
+  g.IS_REACT_ACT_ENVIRONMENT = true;
+
+  const origConsoleError = console.error;
+  console.error = () => {};
+
+  const BrokenScreen: React.FC = () => {
+    throw new TypeError('Failed to fetch dynamically imported module: /src/components/AdminPanel.tsx');
+  };
+
+  const container = doc.createElement('div');
+  doc.body.appendChild(container);
+  const root = createRoot(container as unknown as Element);
+
+  try {
+    await React.act(async () => {
+      root.render(
+        React.createElement(
+          'div',
+          null,
+          React.createElement('span', null, 'Navbar stays intact'),
+          React.createElement(
+            SectionErrorBoundary,
+            { resetKey: 'admin', sectionLabel: 'Operations Desk', resetLabel: 'Back to Campus Feed' },
+            React.createElement(BrokenScreen)
+          )
+        )
+      );
+    });
+    assert.ok(container.textContent.includes('Navbar stays intact'));
+    assert.ok(container.textContent.includes('Could not load Operations Desk'));
+    assert.ok(container.textContent.includes('Back to Campus Feed'));
+
+    await React.act(async () => {
+      root.render(
+        React.createElement(
+          'div',
+          null,
+          React.createElement('span', null, 'Navbar stays intact'),
+          React.createElement(
+            SectionErrorBoundary,
+            { resetKey: 'feed', sectionLabel: 'Operations Desk', resetLabel: 'Back to Campus Feed' },
+            React.createElement('p', null, 'Feed healthy')
+          )
+        )
+      );
+    });
+    assert.ok(container.textContent.includes('Feed healthy'));
   } finally {
     await React.act(async () => {
       root.unmount();

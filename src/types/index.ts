@@ -41,6 +41,7 @@ export interface CampusItem {
   locationDetails?: string;
   dateLostOrFound: string; // ISO date string
   status: ItemStatus;
+  persistedStatus?: ItemStatus; // Client-only tracking of stored Firestore status before read-time expiry
   holdingLocation: HoldingLocation;
   custodyStatus?: 'awaiting_dropoff' | 'confirmed';
   authorId?: string;

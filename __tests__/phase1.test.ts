@@ -11,6 +11,7 @@ import { createRoot } from 'react-dom/client';
 import { computeClaimDecisionBatchPlan, decideClaimWithFreshPending } from '../src/utils/claimDecision.ts';
 import { getClaimButtonState } from '../src/components/ItemCardSections.tsx';
 import { reportError, installGlobalErrorHandlers } from '../src/components/ErrorBoundary.tsx';
+import { applyReadTimeExpiry } from '../src/services/firestore/helpers.ts';
 import { terminate } from 'firebase/firestore';
 import { db } from '../src/lib/firebase.ts';
 import type { CampusItem, ClaimRecord, User } from '../src/types/index.ts';
@@ -452,3 +453,96 @@ test('Item 6: global error handlers and reportError log in non-DEV without throw
     g.window = prevWindow;
   }
 });
+
+test('applyReadTimeExpiry expires old open items only and leaves claim_requested and verified intact', () => {
+  const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
+  const openOld = applyReadTimeExpiry(makeItem({ status: 'open', createdAt: ninetyDaysAgo }));
+  const claimOld = applyReadTimeExpiry(makeItem({ status: 'claim_requested', createdAt: ninetyDaysAgo }));
+  const verifiedOld = applyReadTimeExpiry(makeItem({ status: 'verified', createdAt: ninetyDaysAgo }));
+
+  assert.equal(openOld.status, 'expired');
+  assert.equal(claimOld.status, 'claim_requested');
+  assert.equal(verifiedOld.status, 'verified');
+});
+
+test('ItemDetailModal hides Approve/Reject from non-admin Security on finder_holding items and shows restriction note', async () => {
+  const g = globalThis as unknown as Record<string, unknown>;
+  const prevWindow = g.window;
+  const prevDocument = g.document;
+  const prevNode = g.Node;
+  const prevHTMLElement = g.HTMLElement;
+  const prevActEnv = g.IS_REACT_ACT_ENVIRONMENT;
+
+  const doc = new MockDocument();
+  const mockWin = {
+    document: doc,
+    HTMLIFrameElement: class {},
+    setTimeout: globalThis.setTimeout.bind(globalThis),
+    clearTimeout: globalThis.clearTimeout.bind(globalThis),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  doc.defaultView = mockWin;
+  g.window = mockWin;
+  g.document = doc;
+  g.Node = MockElement;
+  g.HTMLElement = MockElement;
+  g.IS_REACT_ACT_ENVIRONMENT = true;
+
+  try {
+    const { ItemDetailModal } = await import('../src/components/admin/ItemDetailModal.tsx');
+    const container = doc.createElement('div');
+    doc.body.appendChild(container);
+    const root = createRoot(container as unknown as Element);
+
+    const dialogRef = { current: null as HTMLDivElement | null };
+    const item = makeItem({
+      holdingLocation: 'finder_holding',
+      status: 'claim_requested',
+      verificationQuestion: 'What sticker is on the back?',
+    });
+    const claim = makeClaim({ status: 'pending' });
+
+    await React.act(async () => {
+      root.render(
+        React.createElement(ItemDetailModal, {
+          selectedItem: item,
+          claims: [claim],
+          isAdmin: false,
+          isDemoMode: true,
+          lowDataMode: true,
+          selectedItemPhoto: null,
+          isLoadingItemPhoto: false,
+          privateDetails: { authorName: 'Chidera', authorEmail: 'chidera@nileuniversity.edu.ng' },
+          isLoadingPrivate: false,
+          dialogRef,
+          onClose: () => {},
+          onUpdateSelectedItem: () => {},
+          onRequestDelete: () => {},
+          onApproveClaim: async () => true,
+          onRejectClaim: async () => true,
+          onUpdateItemStatus: async () => true,
+          onSuccessNotice: () => {},
+          onErrorNotice: () => {},
+          onRefreshAudit: () => {},
+        })
+      );
+    });
+
+    const renderedText = doc.body.textContent;
+    assert.ok(!renderedText.includes('Approve for Handover'), 'Security should not see Approve for Handover on finder_holding');
+    assert.ok(renderedText.includes('Held by finder. Moderated by finder or Admin.'));
+    assert.ok(renderedText.includes('Restricted to finder or Admin'));
+
+    await React.act(async () => {
+      root.unmount();
+    });
+  } finally {
+    g.window = prevWindow;
+    g.document = prevDocument;
+    g.Node = prevNode;
+    g.HTMLElement = prevHTMLElement;
+    g.IS_REACT_ACT_ENVIRONMENT = prevActEnv;
+  }
+});
+

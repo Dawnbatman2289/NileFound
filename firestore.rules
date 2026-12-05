@@ -253,7 +253,20 @@ service cloud.firestore {
             isOwner(existing().authorId)
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
             && existing().status != 'returned'
-            && incoming().status in ['open', 'claim_requested', 'verified', 'returned', 'expired']
+            && (
+              (
+                existing().type == 'lost'
+                && incoming().status in ['open', 'returned', 'expired']
+              )
+              || (
+                existing().type == 'found'
+                && existing().holdingLocation == 'finder_holding'
+                && (
+                  (existing().status == 'verified' && incoming().status == 'returned')
+                  || (existing().status in ['open', 'claim_requested'] && incoming().status in ['open', 'verified', 'expired'])
+                )
+              )
+            )
           )
           || (
             existing().status in ['open', 'claim_requested']
@@ -263,6 +276,8 @@ service cloud.firestore {
             && incoming().status == 'claim_requested'
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
             && existsAfter(/databases/$(database)/documents/claims/$(itemId + '_' + request.auth.uid))
+            && getAfter(/databases/$(database)/documents/claims/$(itemId + '_' + request.auth.uid)).data.status == 'pending'
+            && getAfter(/databases/$(database)/documents/claims/$(itemId + '_' + request.auth.uid)).data.updatedAt == request.time
           )
         );
       allow delete: if isValidId(itemId) && (
@@ -281,7 +296,7 @@ service cloud.firestore {
 
       // Private secret verification answer subcollection
       match /secrets/{secretId} {
-        allow get: if isValidId(secretId) && isVerifiedUser() && (
+        allow get: if isValidId(secretId) && secretId == 'verification' && isVerifiedUser() && (
           isAdmin()
           || resource.data.authorId == request.auth.uid
           || (
@@ -296,16 +311,16 @@ service cloud.firestore {
             && get(/databases/$(database)/documents/items/$(itemId)).data.holdingLocation != 'finder_holding'
           )
         );
-        allow create: if isValidId(secretId) && isVerifiedUser()
+        allow create: if isValidId(secretId) && secretId == 'verification' && isVerifiedUser()
           && isValidItemSecret(incoming(), itemId)
           && incoming().createdAt == request.time
           && existsAfter(/databases/$(database)/documents/items/$(itemId))
           && getAfter(/databases/$(database)/documents/items/$(itemId)).data.authorId == request.auth.uid;
-        allow update: if isValidId(secretId) && isVerifiedUser()
+        allow update: if isValidId(secretId) && secretId == 'verification' && isVerifiedUser()
           && isValidItemSecret(incoming(), itemId)
           && incoming().createdAt == existing().createdAt
           && (isAdmin() || resource.data.authorId == request.auth.uid);
-        allow delete: if isValidId(secretId) && (
+        allow delete: if isValidId(secretId) && secretId == 'verification' && (
           isAdmin() ||
           (isVerifiedUser() && resource.data.authorId == request.auth.uid)
         );
@@ -313,7 +328,7 @@ service cloud.firestore {
 
       // Private reporter details subcollection (author, staff/admin, or approved claimant for handover)
       match /private/{docId} {
-        allow get: if isValidId(docId) && isVerifiedUser() && (
+        allow get: if isValidId(docId) && docId == 'details' && isVerifiedUser() && (
           isStaffOrAdmin()
           || resource.data.authorId == request.auth.uid
           || (
@@ -322,16 +337,18 @@ service cloud.firestore {
           )
         );
         allow list: if isStaffOrAdmin() && request.query.limit <= 50;
-        allow create: if isValidId(docId) && isVerifiedUser()
+        allow create: if isValidId(docId) && docId == 'details' && isVerifiedUser()
           && isValidPrivateDetails(incoming(), itemId)
+          && hasTokenEmail()
+          && (incoming().authorEmail == request.auth.token.email || incoming().authorEmail == request.auth.token.email.lower())
           && incoming().createdAt == request.time
           && existsAfter(/databases/$(database)/documents/items/$(itemId))
           && getAfter(/databases/$(database)/documents/items/$(itemId)).data.authorId == request.auth.uid;
-        allow update: if isValidId(docId) && isVerifiedUser()
+        allow update: if isValidId(docId) && docId == 'details' && isVerifiedUser()
           && isValidPrivateDetails(incoming(), itemId)
           && incoming().createdAt == existing().createdAt
           && (isAdmin() || resource.data.authorId == request.auth.uid);
-        allow delete: if isValidId(docId) && (
+        allow delete: if isValidId(docId) && docId == 'details' && (
           isAdmin() ||
           (isVerifiedUser() && resource.data.authorId == request.auth.uid)
         );
@@ -350,6 +367,8 @@ service cloud.firestore {
         );
         allow create: if isValidId(claimId) && isVerifiedUser()
           && isValidPrivateClaim(incoming(), itemId, claimId)
+          && hasTokenEmail()
+          && (incoming().claimantEmail == request.auth.token.email || incoming().claimantEmail == request.auth.token.email.lower())
           && incoming().createdAt == request.time
           && existsAfter(/databases/$(database)/documents/claims/$(claimId))
           && getAfter(/databases/$(database)/documents/claims/$(claimId)).data.claimantId == request.auth.uid
@@ -427,7 +446,10 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/items/$(incoming().itemId)).data.status in ['open', 'claim_requested']
         && (!('custodyStatus' in get(/databases/$(database)/documents/items/$(incoming().itemId)).data) || get(/databases/$(database)/documents/items/$(incoming().itemId)).data.custodyStatus != 'awaiting_dropoff')
         && get(/databases/$(database)/documents/items/$(incoming().itemId)).data.authorId != request.auth.uid
-        && incoming().finderId == get(/databases/$(database)/documents/items/$(incoming().itemId)).data.authorId;
+        && incoming().finderId == get(/databases/$(database)/documents/items/$(incoming().itemId)).data.authorId
+        && getAfter(/databases/$(database)/documents/items/$(incoming().itemId)).data.status == 'claim_requested'
+        && existsAfter(/databases/$(database)/documents/items/$(incoming().itemId)/privateClaims/$(claimId))
+        && getAfter(/databases/$(database)/documents/items/$(incoming().itemId)/privateClaims/$(claimId)).data.claimantId == request.auth.uid;
       allow update: if isValidId(claimId) && isVerifiedUser()
         && isValidClaim(incoming())
         && incoming().claimantId == existing().claimantId

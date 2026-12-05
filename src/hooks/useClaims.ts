@@ -150,16 +150,32 @@ export function useClaims({
       const matchingItem = itemsRef.current.find((i) => i.id === newClaim.itemId);
       let finalClaimId = newClaim.id;
       if (isDemoMode) {
-        setClaims((prev) => [{ ...newClaim, claimantId: fromUid }, ...prev]);
+        setClaims((prev) => [
+          {
+            ...newClaim,
+            claimantId: fromUid,
+            finderId: matchingItem?.authorId,
+            privateLoaded: true,
+          },
+          ...prev,
+        ]);
       } else {
         const { saveClaimToFirestore } = await import('../services/firestoreService.ts');
         finalClaimId = await saveClaimToFirestore(newClaim, currentUser, matchingItem?.authorId);
       }
       setItems((prev) =>
-        prev.map((it) => (it.id === newClaim.itemId ? { ...it, status: 'claim_requested' } : it))
+        prev.map((it) =>
+          it.id === newClaim.itemId
+            ? { ...it, status: 'claim_requested', persistedStatus: 'claim_requested' }
+            : it
+        )
       );
       setOlderItems((prev) =>
-        prev.map((it) => (it.id === newClaim.itemId ? { ...it, status: 'claim_requested' } : it))
+        prev.map((it) =>
+          it.id === newClaim.itemId
+            ? { ...it, status: 'claim_requested', persistedStatus: 'claim_requested' }
+            : it
+        )
       );
 
       if (matchingItem?.authorId && matchingItem.authorId !== fromUid) {
@@ -204,10 +220,18 @@ export function useClaims({
         )
       );
       setItems((prev) =>
-        prev.map((it) => (it.id === claim.itemId ? { ...it, status: 'claim_requested' } : it))
+        prev.map((it) =>
+          it.id === claim.itemId
+            ? { ...it, status: 'claim_requested', persistedStatus: 'claim_requested' }
+            : it
+        )
       );
       setOlderItems((prev) =>
-        prev.map((it) => (it.id === claim.itemId ? { ...it, status: 'claim_requested' } : it))
+        prev.map((it) =>
+          it.id === claim.itemId
+            ? { ...it, status: 'claim_requested', persistedStatus: 'claim_requested' }
+            : it
+        )
       );
 
       if (matchingItem?.authorId && matchingItem.authorId !== fromUid) {
@@ -248,8 +272,16 @@ export function useClaims({
             c.id === claimId ? { ...c, status: 'approved' } : rejectedSet.has(c.id) ? { ...c, status: 'rejected' } : c
           )
         );
-        setItems((prev) => prev.map((it) => (it.id === itemId ? { ...it, status: 'verified' } : it)));
-        setOlderItems((prev) => prev.map((it) => (it.id === itemId ? { ...it, status: 'verified' } : it)));
+        setItems((prev) =>
+          prev.map((it) =>
+            it.id === itemId ? { ...it, status: 'verified', persistedStatus: 'verified' } : it
+          )
+        );
+        setOlderItems((prev) =>
+          prev.map((it) =>
+            it.id === itemId ? { ...it, status: 'verified', persistedStatus: 'verified' } : it
+          )
+        );
 
         if (claim?.claimantId) {
           dispatchNotification({
@@ -291,8 +323,16 @@ export function useClaims({
           nextItemStatus = result.nextItemStatus;
         }
         setClaims((prev) => prev.map((c) => (c.id === claimId ? { ...c, status: 'rejected' } : c)));
-        setItems((prev) => prev.map((it) => (it.id === claim.itemId ? { ...it, status: nextItemStatus } : it)));
-        setOlderItems((prev) => prev.map((it) => (it.id === claim.itemId ? { ...it, status: nextItemStatus } : it)));
+        setItems((prev) =>
+          prev.map((it) =>
+            it.id === claim.itemId ? { ...it, status: nextItemStatus, persistedStatus: nextItemStatus } : it
+          )
+        );
+        setOlderItems((prev) =>
+          prev.map((it) =>
+            it.id === claim.itemId ? { ...it, status: nextItemStatus, persistedStatus: nextItemStatus } : it
+          )
+        );
 
         if (claim.claimantId) {
           dispatchNotification({

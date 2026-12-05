@@ -6,6 +6,7 @@ import { formatDateDDMMYYYY } from '../../utils/dateFormatter.ts';
 import { isValidDisplayImageUrl } from '../../utils/imageCompressor.ts';
 import { shouldCloseBackdropClick } from '../../utils/modalFocus.ts';
 import type { ItemPrivateDetails } from '../../services/firestoreService.ts';
+import { canStaffModerateItem } from '../../utils/admin.ts';
 import { reportError } from '../ErrorBoundary.tsx';
 import { ADMIN_CARD } from './adminStyles.ts';
 
@@ -62,6 +63,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
   const [imgFailed, setImgFailed] = useState(false);
   const pointerDownOnBackdropRef = useRef(false);
   const itemClaims = claims.filter((c) => c.itemId === selectedItem.id);
+  const canModerate = canStaffModerateItem(isAdmin, selectedItem.holdingLocation);
 
   useEffect(() => {
     setImgFailed(false);
@@ -112,7 +114,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
         <div className="p-5 sm:p-6 space-y-4 min-h-0 flex-1 overflow-y-auto text-sm">
           {selectedItem.category === 'student_id' ? null : lowDataMode ? (
             <div className="bg-[#E7F3F3] dark:bg-[#0D2D2D] border border-[#0F6E6E]/25 text-[#0F6E6E] dark:text-[#199595] rounded-[10px] p-3 text-sm">
-              Low-Data mode active — full photo download skipped.
+              Low-Data mode active. Full photo download skipped.
             </div>
           ) : isLoadingItemPhoto ? (
             <div className="h-44 rounded-[10px] bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931] flex items-center justify-center text-[#5C554C] dark:text-[#A8A095]">
@@ -190,7 +192,8 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                   <strong className="text-[#1F1B16] dark:text-[#F5F1EA]">Verification Question:</strong> {selectedItem.verificationQuestion}
                 </p>
                 <p className="text-[#0F6E6E] dark:text-[#199595]">
-                  <strong>Expected Answer:</strong> {privateDetails.expectedAnswer || 'Not recorded'}
+                  <strong>Expected Answer:</strong>{' '}
+                  {privateDetails.expectedAnswer || (canModerate ? 'Not recorded' : 'Restricted to finder or Admin')}
                 </p>
               </div>
             )}
@@ -254,34 +257,39 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                         )}
                       </button>
                     )}
-                    {claim.status === 'pending' && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            const ok = await onApproveClaim(claim.id, selectedItem.id);
-                            if (ok === false) return onErrorNotice('Could not approve claim. Check permissions and try again.');
-                            onSuccessNotice(`Verified claim for ${selectedItem.title}.`);
-                            onRefreshAudit();
-                          }}
-                          className="bg-[#0F6E6E] hover:bg-[#0C5656] text-white font-medium px-3 py-2 min-h-[44px] rounded-[10px] text-sm cursor-pointer btn-campus shadow-xs"
-                        >
-                          Approve for Handover
-                        </button>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            const ok = await onRejectClaim(claim.id);
-                            if (ok === false) return onErrorNotice('Could not reject claim. Check permissions and try again.');
-                            onSuccessNotice('Rejected claim.');
-                            onRefreshAudit();
-                          }}
-                          className="bg-white dark:bg-[#28241F] hover:bg-[#FAF6EF] text-[#9B1C1C] dark:text-[#F87171] border border-[#F87171]/50 font-medium px-3 py-2 min-h-[44px] rounded-[10px] text-sm cursor-pointer btn-campus"
-                        >
-                          Reject
-                        </button>
-                      </>
-                    )}
+                    {claim.status === 'pending' &&
+                      (canModerate ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const ok = await onApproveClaim(claim.id, selectedItem.id);
+                              if (ok === false) return onErrorNotice('Could not approve claim. Check permissions and try again.');
+                              onSuccessNotice(`Verified claim for ${selectedItem.title}.`);
+                              onRefreshAudit();
+                            }}
+                            className="bg-[#0F6E6E] hover:bg-[#0C5656] text-white font-medium px-3 py-2 min-h-[44px] rounded-[10px] text-sm cursor-pointer btn-campus shadow-xs"
+                          >
+                            Approve for Handover
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const ok = await onRejectClaim(claim.id);
+                              if (ok === false) return onErrorNotice('Could not reject claim. Check permissions and try again.');
+                              onSuccessNotice('Rejected claim.');
+                              onRefreshAudit();
+                            }}
+                            className="bg-white dark:bg-[#28241F] hover:bg-[#FAF6EF] text-[#9B1C1C] dark:text-[#F87171] border border-[#F87171]/50 font-medium px-3 py-2 min-h-[44px] rounded-[10px] text-sm cursor-pointer btn-campus"
+                          >
+                            Reject
+                          </button>
+                        </>
+                      ) : (
+                        <span className="text-xs text-[#5C554C] dark:text-[#A8A095]">
+                          Held by finder. Moderated by finder or Admin.
+                        </span>
+                      ))}
                   </div>
                 </div>
               ))

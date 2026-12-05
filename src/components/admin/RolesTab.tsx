@@ -15,6 +15,7 @@ interface RolesTabProps {
   currentUserId?: string;
   currentUserEmail?: string;
   isAdmin: boolean;
+  isDemoMode?: boolean;
   isMasterOwner: boolean;
   onSuccessNotice: (msg: string) => void;
   onErrorNotice: (msg: string) => void;
@@ -35,6 +36,7 @@ export const RolesTab: React.FC<RolesTabProps> = ({
   currentUserId,
   currentUserEmail,
   isAdmin,
+  isDemoMode = false,
   isMasterOwner,
   onSuccessNotice,
   onErrorNotice,
@@ -51,6 +53,14 @@ export const RolesTab: React.FC<RolesTabProps> = ({
   const [confirmRemoveKey, setConfirmRemoveKey] = useState<string | null>(null);
 
   const loadRoles = useCallback(async () => {
+    if (isDemoMode) {
+      setRoleRecords([]);
+      setCursors({});
+      setHasMoreRoles(false);
+      setRolesError(null);
+      setConfirmRemoveKey(null);
+      return;
+    }
     setIsLoadingRoles(true);
     setRolesError(null);
     setConfirmRemoveKey(null);
@@ -64,7 +74,7 @@ export const RolesTab: React.FC<RolesTabProps> = ({
     } finally {
       setIsLoadingRoles(false);
     }
-  }, [isMasterOwner]);
+  }, [isDemoMode, isMasterOwner]);
 
   useEffect(() => {
     if (isAdmin) loadRoles();
@@ -130,7 +140,11 @@ export const RolesTab: React.FC<RolesTabProps> = ({
 
   return (
     <div className="space-y-6">
-      {isMasterOwner ? (
+      {isDemoMode ? (
+        <div className="bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931] text-[#4A443C] dark:text-[#CEC7BB] p-5 rounded-[12px] text-sm">
+          <span className="font-bold text-[#1F1B16] dark:text-[#F5F1EA]">Test Mode active:</span> Exit Test Mode and sign in with the project owner account to manage live staff roles.
+        </div>
+      ) : isMasterOwner ? (
         <div className={`${ADMIN_CARD} p-6 space-y-4`}>
           <div>
             <h3 className="font-serif font-bold text-base">Add Staff, Security, or Admin Access</h3>
@@ -205,10 +219,12 @@ export const RolesTab: React.FC<RolesTabProps> = ({
             <h4 className="font-serif font-bold text-sm">Active System Roles</h4>
             <p className="text-xs text-[#5C554C] dark:text-[#A8A095] mt-0.5">Admins, security officers, and pending invites</p>
           </div>
-          <button type="button" onClick={loadRoles} className="text-sm text-[#0F6E6E] dark:text-[#199595] font-semibold hover:underline flex items-center gap-1.5 min-h-[44px] px-3 cursor-pointer">
-            <RefreshCw className={`w-4 h-4 ${isLoadingRoles ? 'animate-spin' : ''}`} />
-            <span>Refresh</span>
-          </button>
+          {!isDemoMode && (
+            <button type="button" onClick={loadRoles} className="text-sm text-[#0F6E6E] dark:text-[#199595] font-semibold hover:underline flex items-center gap-1.5 min-h-[44px] px-3 cursor-pointer">
+              <RefreshCw className={`w-4 h-4 ${isLoadingRoles ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
+            </button>
+          )}
         </div>
 
         <div className="divide-y divide-[#C4BBAF] dark:divide-[#3E3931] text-sm">

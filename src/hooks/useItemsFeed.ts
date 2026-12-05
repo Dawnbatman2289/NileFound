@@ -9,7 +9,11 @@ import React, { useReducer, useEffect, useCallback, useMemo, useRef } from 'reac
 import type { QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
 import { CampusItem, User } from '../types/index.ts';
 import { ITEM_EXPIRY_DAYS } from '../config/catalog.ts';
-import { expireOldItems } from '../utils/admin.ts';
+import {
+  expireOldItems,
+  findItemsNeedingExpiryPersistence,
+  markItemsPersistedExpired,
+} from '../utils/admin.ts';
 import { findMatchingItems, isWithinMatchingWindow } from '../utils/matching.ts';
 import { readJson, safeSetStorage } from '../utils/storage.ts';
 import { reportError } from '../components/ErrorBoundary.tsx';
@@ -212,11 +216,18 @@ export function useItemsFeed({
     async (newItem: CampusItem): Promise<boolean> => {
       let finalItemId = newItem.id;
       const { photoFile, thumbFile, ...cleanBase } = newItem;
+      const resolvedAuthorId = cleanBase.authorId || auth.currentUser?.uid || currentUser?.id;
       if (isDemoMode) {
         const demoImageUrl = photoFile ? URL.createObjectURL(photoFile) : cleanBase.imageUrl;
         const demoThumbUrl = thumbFile ? URL.createObjectURL(thumbFile) : demoImageUrl;
         setItems((prev) => [
-          { ...cleanBase, imageUrl: demoImageUrl, thumbUrl: demoThumbUrl },
+          {
+            ...cleanBase,
+            authorId: resolvedAuthorId,
+            persistedStatus: cleanBase.status,
+            imageUrl: demoImageUrl,
+            thumbUrl: demoThumbUrl,
+          },
           ...prev,
         ]);
       } else {
@@ -227,6 +238,8 @@ export function useItemsFeed({
           {
             ...cleanBase,
             id: saved.id,
+            authorId: resolvedAuthorId,
+            persistedStatus: 'open',
             imageUrl: saved.imageUrl,
             thumbUrl: saved.thumbUrl,
           },
@@ -260,8 +273,12 @@ export function useItemsFeed({
           const { updateItemStatusInFirestore } = await import('../services/firestoreService.ts');
           await updateItemStatusInFirestore(itemId, status);
         }
-        setItems((prev) => prev.map((it) => (it.id === itemId ? { ...it, status } : it)));
-        setOlderItems((prev) => prev.map((it) => (it.id === itemId ? { ...it, status } : it)));
+        setItems((prev) =>
+          prev.map((it) => (it.id === itemId ? { ...it, status, persistedStatus: status } : it))
+        );
+        setOlderItems((prev) =>
+          prev.map((it) => (it.id === itemId ? { ...it, status, persistedStatus: status } : it))
+        );
         if (status === 'returned') {
           const target = mergedItems.find((i) => i.id === itemId);
           if (target?.authorId) {
@@ -341,15 +358,16 @@ export function useItemsFeed({
       const nextItems = expireOldItems(state.items, ITEM_EXPIRY_DAYS);
       const nextOlder = expireOldItems(state.olderItems, ITEM_EXPIRY_DAYS);
       const expiredIds = [
-        ...nextItems.filter((it, idx) => it.status === 'expired' && state.items[idx]?.status !== 'expired'),
-        ...nextOlder.filter((it, idx) => it.status === 'expired' && state.olderItems[idx]?.status !== 'expired'),
-      ].map((it) => it.id);
+        ...findItemsNeedingExpiryPersistence(state.items, nextItems),
+        ...findItemsNeedingExpiryPersistence(state.olderItems, nextOlder),
+      ];
       if (!isDemoMode && expiredIds.length > 0) {
         const { expireItemsInFirestore } = await import('../services/firestoreService.ts');
         await expireItemsInFirestore(expiredIds);
       }
-      setItems(nextItems);
-      setOlderItems(nextOlder);
+      const persistedSet = new Set(expiredIds);
+      setItems(markItemsPersistedExpired(nextItems, persistedSet));
+      setOlderItems(markItemsPersistedExpired(nextOlder, persistedSet));
       return true;
     } catch (err) {
       reportError('handleExpireOldItems failed', err);

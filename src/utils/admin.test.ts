@@ -6,12 +6,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  canStaffModerateItem,
   canUserModerate,
   expireOldItems,
+  findItemsNeedingExpiryPersistence,
   generateCampusAuditReport,
   getDefaultDepartmentForRole,
   getRoleDisplayLabel,
   isMasterAdminUser,
+  markItemsPersistedExpired,
 } from './admin.ts';
 import { MASTER_ADMIN_UID } from '../config/catalog.ts';
 import { User, CampusItem, ClaimRecord } from '../types/index.ts';
@@ -200,3 +203,49 @@ test('generateCampusAuditReport bounds returnRate to [0, 100] when lost items ar
   assert.equal(report.totalReturned, 2);
   assert.equal(report.returnRate, 100);
 });
+
+test('canStaffModerateItem restricts Security from finder_holding while allowing Admin and desk items', () => {
+  assert.equal(canStaffModerateItem(false, 'finder_holding'), false);
+  assert.equal(canStaffModerateItem(false, 'security_main_gate'), true);
+  assert.equal(canStaffModerateItem(true, 'finder_holding'), true);
+});
+
+test('findItemsNeedingExpiryPersistence detects items expired on read whose persistedStatus is still open', () => {
+  const prevItems: CampusItem[] = [
+    {
+      id: 'read-expired',
+      type: 'found',
+      title: 'Blue Pen',
+      category: 'other',
+      description: 'Found 75 days ago',
+      location: 'Block A',
+      dateLostOrFound: '2026-08-01',
+      status: 'expired',
+      persistedStatus: 'open',
+      holdingLocation: 'finder_holding',
+      createdAt: '2026-08-01T10:00:00Z',
+    },
+    {
+      id: 'already-persisted',
+      type: 'found',
+      title: 'Old Bottle',
+      category: 'other',
+      description: 'Already expired in Firestore',
+      location: 'Block B',
+      dateLostOrFound: '2026-07-01',
+      status: 'expired',
+      persistedStatus: 'expired',
+      holdingLocation: 'finder_holding',
+      createdAt: '2026-07-01T10:00:00Z',
+    },
+  ];
+
+  const nextItems = expireOldItems(prevItems, 60, new Date('2026-10-24T12:00:00Z'));
+  const toPersist = findItemsNeedingExpiryPersistence(prevItems, nextItems);
+  assert.deepEqual(toPersist, ['read-expired']);
+
+  const marked = markItemsPersistedExpired(nextItems, new Set(toPersist));
+  assert.equal(marked[0].persistedStatus, 'expired');
+  assert.deepEqual(findItemsNeedingExpiryPersistence(marked, marked), []);
+});
+

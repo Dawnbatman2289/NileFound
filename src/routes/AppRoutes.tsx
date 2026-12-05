@@ -5,13 +5,21 @@
  * Route views, status banners, dev persona bar, and lazy page rendering.
  */
 
-import React, { lazy, Suspense } from 'react';
+import React, { Suspense } from 'react';
 import { FeedView } from '../components/FeedView.tsx';
+import { SectionErrorBoundary } from '../components/ErrorBoundary.tsx';
 import { getAppTabTransitionClass } from '../utils/chat.ts';
+import { lazyWithRetry } from '../utils/lazyWithRetry.ts';
 import { useAppContext } from '../providers/AppContext.tsx';
 
-const AdminPanel = lazy(() => import('../components/AdminPanel.tsx').then((m) => ({ default: m.AdminPanel })));
-const LoginPage = lazy(() => import('../components/LoginPage.tsx').then((m) => ({ default: m.LoginPage })));
+const AdminPanel = lazyWithRetry(
+  () => import('../components/AdminPanel.tsx'),
+  (m) => m.AdminPanel
+);
+const LoginPage = lazyWithRetry(
+  () => import('../components/LoginPage.tsx'),
+  (m) => m.LoginPage
+);
 
 export const AppStatusBanners: React.FC = () => {
   const { authSession, handleResetAllDemoData } = useAppContext();
@@ -104,6 +112,10 @@ export const AppRoutes: React.FC = () => {
     itemsFeed,
     claimsState,
     openReportModal,
+    isReportModalOpen,
+    selectedItemForClaim,
+    activeChatTarget,
+    isPrivacyModalOpen,
     handleClaimItem,
     handleFoundMatch,
     handleFetchHandoverContact,
@@ -111,6 +123,10 @@ export const AppRoutes: React.FC = () => {
     navigateToLogin,
     handleAppLogout,
   } = useAppContext();
+
+  const hasOpenModal = Boolean(
+    isReportModalOpen || selectedItemForClaim || activeChatTarget || isPrivacyModalOpen
+  );
 
   return (
     <>
@@ -151,65 +167,79 @@ export const AppRoutes: React.FC = () => {
             )}
 
             {activeTab === 'admin' && (
-              <Suspense fallback={<div className="p-6 text-sm text-[#4A443C] dark:text-[#CEC7BB]">Loading operations desk…</div>}>
-                <AdminPanel
-                  currentUser={authSession.currentUser}
-                  items={itemsFeed.mergedItems}
-                  claims={claimsState.claims}
-                  isDemoMode={authSession.isDemoMode}
-                  lowDataMode={lowDataMode}
-                  hasMoreItems={itemsFeed.hasMoreItems}
-                  claimsError={claimsState.claimsError}
-                  onRetryClaims={claimsState.retryClaims}
-                  hasMoreClaims={claimsState.hasMoreClaims}
-                  isLoadingMoreClaims={claimsState.isLoadingMoreClaims}
-                  onLoadMoreClaims={claimsState.handleLoadMoreClaims}
-                  onFetchClaimPrivateDetails={claimsState.handleFetchClaimPrivateDetails}
-                  onFetchFullPhoto={itemsFeed.handleFetchFullPhoto}
-                  onLoadAll={itemsFeed.handleLoadAllItems}
-                  onUpdateItemStatus={itemsFeed.handleUpdateItemStatus}
-                  onConfirmCustody={itemsFeed.handleConfirmCustody}
-                  onDeleteItem={itemsFeed.handleDeleteItem}
-                  onApproveClaim={claimsState.handleApproveClaim}
-                  onRejectClaim={claimsState.handleRejectClaim}
-                  onExpireOldItems={itemsFeed.handleExpireOldItems}
-                  onOpenClaimChat={openClaimChat}
-                  onOpenAddFoundItem={() =>
-                    openReportModal({ type: 'found', holdingLocation: 'security_main_gate', location: 'Main Campus Gate' })
-                  }
-                  unreadChatClaimIds={unreadChatClaimIds}
-                  onNavigateToLogin={navigateToLogin}
-                  onSwitchPersona={authSession.canUsePersonaSimulation ? authSession.handleSwitchPersona : undefined}
-                  devPersonas={authSession.devPersonas}
-                />
-              </Suspense>
+              <SectionErrorBoundary
+                resetKey={activeTab}
+                sectionLabel="Operations Desk"
+                resetLabel="Back to Campus Feed"
+                onReset={() => setActiveTab('feed')}
+              >
+                <Suspense fallback={<div className="p-6 text-sm text-[#4A443C] dark:text-[#CEC7BB]">Loading operations desk…</div>}>
+                  <AdminPanel
+                    currentUser={authSession.currentUser}
+                    items={itemsFeed.mergedItems}
+                    claims={claimsState.claims}
+                    isDemoMode={authSession.isDemoMode}
+                    lowDataMode={lowDataMode}
+                    hasMoreItems={itemsFeed.hasMoreItems}
+                    claimsError={claimsState.claimsError}
+                    onRetryClaims={claimsState.retryClaims}
+                    hasMoreClaims={claimsState.hasMoreClaims}
+                    isLoadingMoreClaims={claimsState.isLoadingMoreClaims}
+                    onLoadMoreClaims={claimsState.handleLoadMoreClaims}
+                    onFetchClaimPrivateDetails={claimsState.handleFetchClaimPrivateDetails}
+                    onFetchFullPhoto={itemsFeed.handleFetchFullPhoto}
+                    onLoadAll={itemsFeed.handleLoadAllItems}
+                    onUpdateItemStatus={itemsFeed.handleUpdateItemStatus}
+                    onConfirmCustody={itemsFeed.handleConfirmCustody}
+                    onDeleteItem={itemsFeed.handleDeleteItem}
+                    onApproveClaim={claimsState.handleApproveClaim}
+                    onRejectClaim={claimsState.handleRejectClaim}
+                    onExpireOldItems={itemsFeed.handleExpireOldItems}
+                    onOpenClaimChat={openClaimChat}
+                    onOpenAddFoundItem={() =>
+                      openReportModal({ type: 'found', holdingLocation: 'security_main_gate', location: 'Main Campus Gate' })
+                    }
+                    unreadChatClaimIds={unreadChatClaimIds}
+                    onNavigateToLogin={navigateToLogin}
+                    onSwitchPersona={authSession.canUsePersonaSimulation ? authSession.handleSwitchPersona : undefined}
+                    devPersonas={authSession.devPersonas}
+                  />
+                </Suspense>
+              </SectionErrorBoundary>
             )}
 
             {activeTab === 'login' && (
-              <Suspense fallback={<div className="p-6 text-sm text-[#4A443C] dark:text-[#CEC7BB]">Loading sign-in…</div>}>
-                <LoginPage
-                  currentUser={authSession.currentUser}
-                  onLogin={(user) => {
-                    if (import.meta.env.DEV && user.id.startsWith('demo-') && authSession.isSimulating) {
-                      return authSession.handleSwitchPersona(user);
-                    }
-                    authSession.setCurrentUser(user);
-                    setActiveTab(user.role === 'admin' || user.role === 'security' ? 'admin' : 'feed');
-                  }}
-                  onLogout={handleAppLogout}
-                  onNavigateToFeed={() => setActiveTab('feed')}
-                  sessionAuthError={authSession.authError}
-                  onClearSessionAuthError={authSession.clearAuthError}
-                  devPersonas={authSession.devPersonas}
-                  onSwitchDemoPersona={import.meta.env.DEV ? authSession.handleSwitchPersona : undefined}
-                />
-              </Suspense>
+              <SectionErrorBoundary
+                resetKey={activeTab}
+                sectionLabel="Campus Sign-In"
+                resetLabel="Back to Campus Feed"
+                onReset={() => setActiveTab('feed')}
+              >
+                <Suspense fallback={<div className="p-6 text-sm text-[#4A443C] dark:text-[#CEC7BB]">Loading sign-in…</div>}>
+                  <LoginPage
+                    currentUser={authSession.currentUser}
+                    onLogin={(user) => {
+                      if (import.meta.env.DEV && user.id.startsWith('demo-') && authSession.isSimulating) {
+                        return authSession.handleSwitchPersona(user);
+                      }
+                      authSession.completeVerifiedSignIn(user);
+                      setActiveTab(user.role === 'admin' || user.role === 'security' ? 'admin' : 'feed');
+                    }}
+                    onLogout={handleAppLogout}
+                    onNavigateToFeed={() => setActiveTab('feed')}
+                    sessionAuthError={authSession.authError}
+                    onClearSessionAuthError={authSession.clearAuthError}
+                    devPersonas={authSession.devPersonas}
+                    onSwitchDemoPersona={import.meta.env.DEV ? authSession.handleSwitchPersona : undefined}
+                  />
+                </Suspense>
+              </SectionErrorBoundary>
             )}
           </div>
         )}
       </main>
 
-      {activeTab === 'feed' && (
+      {activeTab === 'feed' && !hasOpenModal && (
         <button
           type="button"
           onClick={() => openReportModal(null)}

@@ -7,6 +7,7 @@
  */
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { CampusItem, HoldingLocation, ItemCategory, ReportPrefill, User } from '../types/index.ts';
 import { isListedLocation, normalizeCustomLocation } from '../config/locations.ts';
@@ -206,7 +207,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
 
   if (!isOpen) return null;
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/55 overflow-y-auto modal-backdrop-enter"
       onPointerDown={(e) => {
@@ -401,6 +402,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
           />
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

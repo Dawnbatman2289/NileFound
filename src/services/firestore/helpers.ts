@@ -144,7 +144,7 @@ export function toIsoString(value: unknown): string {
 }
 
 export function applyReadTimeExpiry(item: CampusItem): CampusItem {
-  if (item.status === 'returned' || item.status === 'expired') return item;
+  if (item.status !== 'open') return item;
   const createdMs = new Date(item.createdAt).getTime();
   if (!Number.isNaN(createdMs) && Date.now() - createdMs > EXPIRY_MS) {
     return { ...item, status: 'expired' };
@@ -156,6 +156,7 @@ export function mapDocToCampusItem(docSnap: QueryDocumentSnapshot<DocumentData>)
   const d = docSnap.data();
   const createdAt = toIsoString(d.createdAt);
   const isStudentId = d.category === 'student_id';
+  const storedStatus = (d.status || 'open') as CampusItem['status'];
   const raw: CampusItem = {
     id: docSnap.id,
     type: d.type || 'lost',
@@ -165,7 +166,8 @@ export function mapDocToCampusItem(docSnap: QueryDocumentSnapshot<DocumentData>)
     location: d.location || '',
     locationDetails: d.locationDetails || undefined,
     dateLostOrFound: d.dateLostOrFound || createdAt,
-    status: d.status || 'open',
+    status: storedStatus,
+    persistedStatus: storedStatus,
     holdingLocation: d.holdingLocation || 'finder_holding',
     custodyStatus: d.custodyStatus === 'awaiting_dropoff' || d.custodyStatus === 'confirmed' ? d.custodyStatus : undefined,
     thumbUrl: isStudentId ? undefined : (d.thumbUrl || undefined),

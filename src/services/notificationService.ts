@@ -144,17 +144,20 @@ export function createAdminEmailDispatch(
     notificationId: notification.id,
   };
 
-  try {
-    const existing = getAdminEmailDispatchLogs();
-    localStorage.setItem(EMAIL_LOG_KEY, JSON.stringify([record, ...existing].slice(0, 50)));
-  } catch (err) {
-    reportError('Save admin email dispatch log failed', err);
+  if (typeof localStorage !== 'undefined') {
+    try {
+      const existing = getAdminEmailDispatchLogs();
+      localStorage.setItem(EMAIL_LOG_KEY, JSON.stringify([record, ...existing].slice(0, 50)));
+    } catch (err) {
+      reportError('Save admin email dispatch log failed', err);
+    }
   }
 
   return record;
 }
 
 export function getAdminEmailDispatchLogs(): EmailDispatchRecord[] {
+  if (typeof localStorage === 'undefined') return [];
   try {
     const raw = localStorage.getItem(EMAIL_LOG_KEY);
     return raw ? JSON.parse(raw) : [];
@@ -165,6 +168,7 @@ export function getAdminEmailDispatchLogs(): EmailDispatchRecord[] {
 }
 
 export function clearNotificationStorage(): void {
+  if (typeof localStorage === 'undefined') return;
   try {
     localStorage.removeItem(EMAIL_LOG_KEY);
   } catch (err) {

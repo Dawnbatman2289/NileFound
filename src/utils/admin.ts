@@ -35,6 +35,13 @@ export function getDefaultDepartmentForRole(role?: UserRole | null): string {
   return 'Nile University Member';
 }
 
+export function canStaffModerateItem(
+  isAdmin: boolean,
+  holdingLocation?: CampusItem['holdingLocation']
+): boolean {
+  return isAdmin || holdingLocation !== 'finder_holding';
+}
+
 /**
  * Flags items that have been inactive or past the expiry window (e.g., 60 days).
  */
@@ -52,6 +59,25 @@ export function expireOldItems(items: CampusItem[], daysThreshold = ITEM_EXPIRY_
     }
     return item;
   });
+}
+
+/**
+ * Returns IDs of items whose expired status still needs to be written to Firestore.
+ */
+export function findItemsNeedingExpiryPersistence(prevItems: CampusItem[], nextItems: CampusItem[]): string[] {
+  const prevById = new Map(prevItems.map((it) => [it.id, it]));
+  return nextItems
+    .filter((it) => {
+      if (it.status !== 'expired') return false;
+      const prev = prevById.get(it.id);
+      return (prev?.persistedStatus ?? prev?.status) !== 'expired';
+    })
+    .map((it) => it.id);
+}
+
+export function markItemsPersistedExpired(items: CampusItem[], expiredIds: Set<string>): CampusItem[] {
+  if (expiredIds.size === 0) return items;
+  return items.map((it) => (expiredIds.has(it.id) ? { ...it, persistedStatus: 'expired' } : it));
 }
 
 /**

@@ -209,16 +209,33 @@ export async function saveItemToFirestore(item: CampusItem, user?: User | null):
 
 export async function fetchItemPrivateDetails(itemId: string): Promise<ItemPrivateDetails> {
   try {
-    const [privateSnap, secretSnap] = await withOfflineRetry(() =>
-      Promise.all([
-        getDoc(doc(db, ITEMS, itemId, 'private', 'details')),
-        getDoc(doc(db, ITEMS, itemId, 'secrets', 'verification')),
-      ])
-    );
+    const [privateResult, secretResult] = await Promise.allSettled([
+      withOfflineRetry(() => getDoc(doc(db, ITEMS, itemId, 'private', 'details'))),
+      withOfflineRetry(() => getDoc(doc(db, ITEMS, itemId, 'secrets', 'verification'))),
+    ]);
+
+    if (privateResult.status === 'rejected') {
+      throw privateResult.reason;
+    }
+
+    if (secretResult.status === 'rejected') {
+      const err = secretResult.reason;
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
+      if (!code.includes('permission-denied')) {
+        throw err;
+      }
+    }
+
+    const privateSnap = privateResult.value;
+    const secretSnap = secretResult.status === 'fulfilled' ? secretResult.value : null;
+
     return {
       authorName: privateSnap.exists() ? privateSnap.data().authorName : undefined,
       authorEmail: privateSnap.exists() ? privateSnap.data().authorEmail : undefined,
-      expectedAnswer: secretSnap.exists() ? secretSnap.data().expectedAnswer : undefined,
+      expectedAnswer: secretSnap?.exists() ? secretSnap.data().expectedAnswer : undefined,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, `${ITEMS}/${itemId}/private`);

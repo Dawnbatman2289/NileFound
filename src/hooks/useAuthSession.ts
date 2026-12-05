@@ -371,6 +371,14 @@ export function useAuthSession({
     (user: User | null) => dispatch({ type: 'SET_CURRENT_USER', user }),
     []
   );
+  const completeVerifiedSignIn = useCallback((user: User) => {
+    dispatch({ type: 'VERIFIED_SIGN_IN', user, roleError: null });
+    if (!isSimulatingRef.current) {
+      import('../services/firestore/profile.ts')
+        .then(({ syncUserProfile }) => syncUserProfile(user))
+        .catch((err) => reportError('syncUserProfile failed', err));
+    }
+  }, []);
   const setIsDemoMode = useCallback(
     (enabled: boolean) => dispatch({ type: 'SET_DEMO_MODE', enabled }),
     []
@@ -381,6 +389,7 @@ export function useAuthSession({
   return {
     currentUser: state.currentUser,
     setCurrentUser,
+    completeVerifiedSignIn,
     initializing: state.initializing,
     isSimulating: state.isSimulating,
     isDemoMode: state.isDemoMode,
