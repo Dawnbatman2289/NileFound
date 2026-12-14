@@ -25,7 +25,7 @@ import {
   fetchOlderClaimMessages,
   sendClaimMessageToFirestore,
   subscribeToClaimMessages,
-} from '../services/firestoreService.ts';
+} from '../services/firestore/chat.ts';
 
 interface ClaimChatModalProps {
   claim: ClaimRecord | null;

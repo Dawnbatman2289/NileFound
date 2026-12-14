@@ -10,6 +10,7 @@ import type { QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
 import { CampusItem, User } from '../types/index.ts';
 import { ITEM_EXPIRY_DAYS } from '../config/catalog.ts';
 import {
+  canUserModerate,
   expireOldItems,
   findItemsNeedingExpiryPersistence,
   markItemsPersistedExpired,
@@ -19,7 +20,7 @@ import { readJson, safeSetStorage } from '../utils/storage.ts';
 import { reportError } from '../components/ErrorBoundary.tsx';
 import { auth } from '../lib/firebaseAuth.ts';
 import type { DispatchNotificationFn } from './useNotifications.ts';
-import { itemsFeedReducer, type ItemsFeedState } from './reducers.ts';
+import { itemsFeedReducer, patchCampusItemList, type ItemsFeedState } from './reducers.ts';
 import { attachAsyncSubscription } from '../utils/subscriptionLifecycle.ts';
 
 interface UseItemsFeedOptions {
@@ -103,6 +104,11 @@ export function useItemsFeed({
     dispatch({ type: 'SET_OLDER_ITEMS', updater });
   }, []);
 
+  const patchFeedItem = useCallback((itemId: string, patch: Partial<CampusItem>) => {
+    setItems((prev) => patchCampusItemList(prev, itemId, patch));
+    setOlderItems((prev) => patchCampusItemList(prev, itemId, patch));
+  }, [setItems, setOlderItems]);
+
   const mergedItems = useMemo(() => {
     if (state.olderItems.length === 0) return state.items;
     const seen = new Set(state.items.map((it) => it.id));
@@ -113,6 +119,13 @@ export function useItemsFeed({
     const nowMs = Date.now();
     return mergedItems.filter((it) => it.status === 'open' && isWithinMatchingWindow(it, nowMs));
   }, [mergedItems]);
+
+  const mergedItemsRef = useRef(mergedItems);
+  const recentMatchPoolRef = useRef(recentMatchPool);
+  const currentUserRef = useRef(currentUser);
+  useEffect(() => { mergedItemsRef.current = mergedItems; }, [mergedItems]);
+  useEffect(() => { recentMatchPoolRef.current = recentMatchPool; }, [recentMatchPool]);
+  useEffect(() => { currentUserRef.current = currentUser; }, [currentUser]);
 
   useEffect(() => {
     if (!import.meta.env.DEV || !isDemoMode) return;
@@ -128,7 +141,7 @@ export function useItemsFeed({
     dispatch({ type: 'RESET_LISTENER' });
     return attachAsyncSubscription(
       async (isActive) => {
-        const { subscribeToRealtimeItems } = await import('../services/firestoreService.ts');
+        const { subscribeToRealtimeItems } = await import('../services/firestore/items.ts');
         if (!isActive()) return () => {};
         return subscribeToRealtimeItems(
           25,
@@ -160,7 +173,7 @@ export function useItemsFeed({
     if (isDemoMode || state.isLoadingMoreItems || !state.hasMoreItems || !state.itemsCursor) return;
     dispatch({ type: 'START_LOAD_MORE' });
     try {
-      const { fetchItemsPage } = await import('../services/firestoreService.ts');
+      const { fetchItemsPage } = await import('../services/firestore/items.ts');
       const page = await fetchItemsPage(state.itemsCursor);
       hasPaginatedRef.current = true;
       dispatch({
@@ -176,11 +189,12 @@ export function useItemsFeed({
   }, [isDemoMode, state.isLoadingMoreItems, state.hasMoreItems, state.itemsCursor]);
 
   const handleLoadAllItems = useCallback(async (): Promise<CampusItem[] | null> => {
-    if (isDemoMode || !state.hasMoreItems || !state.itemsCursor) return mergedItems;
+    const baseItems = mergedItemsRef.current;
+    if (isDemoMode || !state.hasMoreItems || !state.itemsCursor) return baseItems;
     if (state.isLoadingMoreItems) return null;
     dispatch({ type: 'START_LOAD_MORE' });
     try {
-      const { fetchItemsPage } = await import('../services/firestoreService.ts');
+      const { fetchItemsPage } = await import('../services/firestore/items.ts');
       let cursor: QueryDocumentSnapshot<DocumentData> | undefined = state.itemsCursor;
       let more = true;
       let pages = 0;
@@ -194,29 +208,31 @@ export function useItemsFeed({
       }
       hasPaginatedRef.current = true;
       dispatch({ type: 'APPEND_OLDER_ITEMS', items: accumulated, hasMore: more, cursor });
-      const seen = new Set(mergedItems.map((it) => it.id));
-      return [...mergedItems, ...accumulated.filter((it) => !seen.has(it.id))];
+      const latestItems = mergedItemsRef.current;
+      const seen = new Set(latestItems.map((it) => it.id));
+      return [...latestItems, ...accumulated.filter((it) => !seen.has(it.id))];
     } catch (err: unknown) {
       reportError('handleLoadAllItems failed', err);
       dispatch({ type: 'SET_ERROR', error: err instanceof Error ? err.message : 'Could not load remaining notices.' });
       return null;
     }
-  }, [isDemoMode, state.isLoadingMoreItems, state.hasMoreItems, state.itemsCursor, mergedItems]);
+  }, [isDemoMode, state.isLoadingMoreItems, state.hasMoreItems, state.itemsCursor]);
 
   const handleFetchFullPhoto = useCallback(
     async (itemId: string) => {
-      const existing = mergedItems.find((it) => it.id === itemId);
-      const { fetchItemFullPhoto } = await import('../services/firestoreService.ts');
+      const existing = mergedItemsRef.current.find((it) => it.id === itemId);
+      const { fetchItemFullPhoto } = await import('../services/firestore/items.ts');
       return fetchItemFullPhoto(itemId, lowDataMode, existing?.imageUrl);
     },
-    [lowDataMode, mergedItems]
+    [lowDataMode]
   );
 
   const handleAddItem = useCallback(
     async (newItem: CampusItem): Promise<boolean> => {
       let finalItemId = newItem.id;
+      const activeUser = currentUserRef.current;
       const { photoFile, thumbFile, ...cleanBase } = newItem;
-      const resolvedAuthorId = cleanBase.authorId || auth.currentUser?.uid || currentUser?.id;
+      const resolvedAuthorId = cleanBase.authorId || auth.currentUser?.uid || activeUser?.id;
       if (isDemoMode) {
         const demoImageUrl = photoFile ? URL.createObjectURL(photoFile) : cleanBase.imageUrl;
         const demoThumbUrl = thumbFile ? URL.createObjectURL(thumbFile) : demoImageUrl;
@@ -231,8 +247,8 @@ export function useItemsFeed({
           ...prev,
         ]);
       } else {
-        const { saveItemToFirestore } = await import('../services/firestoreService.ts');
-        const saved = await saveItemToFirestore(newItem, currentUser);
+        const { saveItemToFirestore } = await import('../services/firestore/items.ts');
+        const saved = await saveItemToFirestore(newItem, activeUser);
         finalItemId = saved.id;
         setItems((prev) => [
           {
@@ -248,39 +264,37 @@ export function useItemsFeed({
       }
       onItemSubmitted?.();
 
-      const fromUid = auth.currentUser?.uid || currentUser?.id || 'student';
+      const fromUid = auth.currentUser?.uid || activeUser?.id || 'student';
       const oppositeType = newItem.type === 'found' ? 'lost' : 'found';
-      let matchPool = recentMatchPool.filter((it) => it.type === oppositeType);
-      if (!isDemoMode) {
-        try {
-          const { fetchMatchCandidatesFromFirestore } = await import('../services/firestoreService.ts');
-          matchPool = await fetchMatchCandidatesFromFirestore(oppositeType, newItem.category);
-        } catch (err) {
-          reportError('fetchMatchCandidatesFromFirestore failed', err);
+      const localPool = recentMatchPoolRef.current.filter((it) => it.type === oppositeType);
+      void (async () => {
+        let matchPool = localPool;
+        if (!isDemoMode) {
+          try {
+            const { fetchMatchCandidatesFromFirestore } = await import('../services/firestore/items.ts');
+            matchPool = await fetchMatchCandidatesFromFirestore(oppositeType, newItem.category);
+          } catch (err) {
+            reportError('fetchMatchCandidatesFromFirestore failed', err);
+          }
         }
-      }
-      dispatchMatchNotifications(newItem, finalItemId, fromUid, matchPool, dispatchNotification);
+        dispatchMatchNotifications(newItem, finalItemId, fromUid, matchPool, dispatchNotification);
+      })();
       return true;
     },
-    [isDemoMode, currentUser, recentMatchPool, setItems, dispatchNotification, onItemSubmitted]
+    [isDemoMode, setItems, dispatchNotification, onItemSubmitted]
   );
 
   const handleUpdateItemStatus = useCallback(
     async (itemId: string, status: CampusItem['status']): Promise<boolean> => {
       try {
-        const fromUid = auth.currentUser?.uid || currentUser?.id || 'admin';
+        const fromUid = auth.currentUser?.uid || currentUserRef.current?.id || 'admin';
         if (!isDemoMode) {
-          const { updateItemStatusInFirestore } = await import('../services/firestoreService.ts');
+          const { updateItemStatusInFirestore } = await import('../services/firestore/items.ts');
           await updateItemStatusInFirestore(itemId, status);
         }
-        setItems((prev) =>
-          prev.map((it) => (it.id === itemId ? { ...it, status, persistedStatus: status } : it))
-        );
-        setOlderItems((prev) =>
-          prev.map((it) => (it.id === itemId ? { ...it, status, persistedStatus: status } : it))
-        );
+        patchFeedItem(itemId, { status, persistedStatus: status });
         if (status === 'returned') {
-          const target = mergedItems.find((i) => i.id === itemId);
+          const target = mergedItemsRef.current.find((i) => i.id === itemId);
           if (target?.authorId) {
             dispatchNotification({
               recipientUid: target.authorId,
@@ -299,20 +313,19 @@ export function useItemsFeed({
         return false;
       }
     },
-    [isDemoMode, currentUser, mergedItems, setItems, setOlderItems, dispatchNotification]
+    [isDemoMode, patchFeedItem, dispatchNotification]
   );
 
   const handleConfirmCustody = useCallback(
     async (itemId: string): Promise<boolean> => {
       try {
-        const fromUid = auth.currentUser?.uid || currentUser?.id || 'security';
+        const fromUid = auth.currentUser?.uid || currentUserRef.current?.id || 'security';
         if (!isDemoMode) {
-          const { confirmItemCustodyInFirestore } = await import('../services/firestoreService.ts');
+          const { confirmItemCustodyInFirestore } = await import('../services/firestore/items.ts');
           await confirmItemCustodyInFirestore(itemId);
         }
-        setItems((prev) => prev.map((it) => (it.id === itemId ? { ...it, custodyStatus: 'confirmed' } : it)));
-        setOlderItems((prev) => prev.map((it) => (it.id === itemId ? { ...it, custodyStatus: 'confirmed' } : it)));
-        const target = mergedItems.find((i) => i.id === itemId);
+        patchFeedItem(itemId, { custodyStatus: 'confirmed' });
+        const target = mergedItemsRef.current.find((i) => i.id === itemId);
         if (target?.authorId && target.authorId !== fromUid) {
           dispatchNotification({
             recipientUid: target.authorId,
@@ -330,15 +343,19 @@ export function useItemsFeed({
         return false;
       }
     },
-    [isDemoMode, currentUser, mergedItems, setItems, setOlderItems, dispatchNotification]
+    [isDemoMode, patchFeedItem, dispatchNotification]
   );
 
   const handleDeleteItem = useCallback(
     async (itemId: string): Promise<boolean> => {
       try {
         if (!isDemoMode) {
-          const { deleteItemFromFirestore } = await import('../services/firestoreService.ts');
-          await deleteItemFromFirestore(itemId);
+          const target = mergedItemsRef.current.find((i) => i.id === itemId);
+          const { deleteItemFromFirestore } = await import('../services/firestore/items.ts');
+          await deleteItemFromFirestore(itemId, {
+            isAdmin: canUserModerate(currentUserRef.current),
+            item: target,
+          });
         }
         setItems((prev) => prev.filter((it) => it.id !== itemId));
         setOlderItems((prev) => prev.filter((it) => it.id !== itemId));
@@ -362,7 +379,7 @@ export function useItemsFeed({
         ...findItemsNeedingExpiryPersistence(state.olderItems, nextOlder),
       ];
       if (!isDemoMode && expiredIds.length > 0) {
-        const { expireItemsInFirestore } = await import('../services/firestoreService.ts');
+        const { expireItemsInFirestore } = await import('../services/firestore/items.ts');
         await expireItemsInFirestore(expiredIds);
       }
       const persistedSet = new Set(expiredIds);
@@ -378,23 +395,44 @@ export function useItemsFeed({
   const clearItems = useCallback(() => dispatch({ type: 'CLEAR_ITEMS' }), []);
   const retryLoadItems = useCallback(() => dispatch({ type: 'RETRY_ITEMS' }), []);
 
-  return {
-    items: state.items,
-    setItems,
-    setOlderItems,
-    mergedItems,
-    hasMoreItems: state.hasMoreItems,
-    isLoadingMoreItems: state.isLoadingMoreItems,
-    itemsError: state.itemsError,
-    retryLoadItems,
-    handleLoadMoreItems,
-    handleLoadAllItems,
-    handleFetchFullPhoto,
-    handleAddItem,
-    handleUpdateItemStatus,
-    handleConfirmCustody,
-    handleDeleteItem,
-    handleExpireOldItems,
-    clearItems,
-  };
+  return useMemo(
+    () => ({
+      items: state.items,
+      setItems,
+      setOlderItems,
+      mergedItems,
+      hasMoreItems: state.hasMoreItems,
+      isLoadingMoreItems: state.isLoadingMoreItems,
+      itemsError: state.itemsError,
+      retryLoadItems,
+      handleLoadMoreItems,
+      handleLoadAllItems,
+      handleFetchFullPhoto,
+      handleAddItem,
+      handleUpdateItemStatus,
+      handleConfirmCustody,
+      handleDeleteItem,
+      handleExpireOldItems,
+      clearItems,
+    }),
+    [
+      state.items,
+      state.hasMoreItems,
+      state.isLoadingMoreItems,
+      state.itemsError,
+      setItems,
+      setOlderItems,
+      mergedItems,
+      retryLoadItems,
+      handleLoadMoreItems,
+      handleLoadAllItems,
+      handleFetchFullPhoto,
+      handleAddItem,
+      handleUpdateItemStatus,
+      handleConfirmCustody,
+      handleDeleteItem,
+      handleExpireOldItems,
+      clearItems,
+    ]
+  );
 }

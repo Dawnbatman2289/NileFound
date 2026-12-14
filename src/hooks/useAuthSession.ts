@@ -5,7 +5,7 @@
  * Authentication session lifecycle, role verification, and dev persona simulation hook.
  */
 
-import { useReducer, useEffect, useRef, useCallback } from 'react';
+import { useReducer, useEffect, useRef, useCallback, useMemo } from 'react';
 import { onAuthStateChanged, signOut, type User as FirebaseUser } from 'firebase/auth';
 import { CampusItem, ClaimRecord, User, UserRole } from '../types/index.ts';
 import type { AppTab } from '../components/Navbar.tsx';
@@ -386,25 +386,48 @@ export function useAuthSession({
   const retryRoleCheck = useCallback(() => dispatch({ type: 'RETRY_ROLE_CHECK' }), []);
   const clearAuthError = useCallback(() => dispatch({ type: 'SET_AUTH_ERROR', error: null }), []);
 
-  return {
-    currentUser: state.currentUser,
-    setCurrentUser,
-    completeVerifiedSignIn,
-    initializing: state.initializing,
-    isSimulating: state.isSimulating,
-    isDemoMode: state.isDemoMode,
-    setIsDemoMode,
-    devPersonas: state.devPersonas,
-    roleError: state.roleError,
-    authError: state.authError,
-    clearAuthError,
-    logoutNotice: state.logoutNotice,
-    retryRoleCheck,
-    isPrivileged,
-    canUsePersonaSimulation,
-    handleSwitchPersona,
-    handleResetDemoData,
-    handleExitSimulation,
-    handleLogout,
-  };
+  return useMemo(
+    () => ({
+      currentUser: state.currentUser,
+      setCurrentUser,
+      completeVerifiedSignIn,
+      initializing: state.initializing,
+      isSimulating: state.isSimulating,
+      isDemoMode: state.isDemoMode,
+      setIsDemoMode,
+      devPersonas: state.devPersonas,
+      roleError: state.roleError,
+      authError: state.authError,
+      clearAuthError,
+      logoutNotice: state.logoutNotice,
+      retryRoleCheck,
+      isPrivileged,
+      canUsePersonaSimulation,
+      handleSwitchPersona,
+      handleResetDemoData,
+      handleExitSimulation,
+      handleLogout,
+    }),
+    [
+      state.currentUser,
+      setCurrentUser,
+      completeVerifiedSignIn,
+      state.initializing,
+      state.isSimulating,
+      state.isDemoMode,
+      setIsDemoMode,
+      state.devPersonas,
+      state.roleError,
+      state.authError,
+      clearAuthError,
+      state.logoutNotice,
+      retryRoleCheck,
+      isPrivileged,
+      canUsePersonaSimulation,
+      handleSwitchPersona,
+      handleResetDemoData,
+      handleExitSimulation,
+      handleLogout,
+    ]
+  );
 }

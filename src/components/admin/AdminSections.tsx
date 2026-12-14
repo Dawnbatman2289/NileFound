@@ -1,17 +1,15 @@
-import React, { Suspense } from 'react';
+import React, { lazy, Suspense } from 'react';
 import { ShieldAlert, ShieldCheck, UserCheck } from 'lucide-react';
 import { CampusItem, ClaimRecord, DemoPersonaOption, User } from '../../types/index.ts';
 import { generateCampusAuditReport } from '../../utils/admin.ts';
-import { lazyWithRetry } from '../../utils/lazyWithRetry.ts';
 import type { useAdminPanel } from '../../hooks/useAdminPanel.ts';
-import { SectionErrorBoundary } from '../ErrorBoundary.tsx';
 import { ADMIN_CARD } from './adminStyles.ts';
 
-const ClaimsTab = lazyWithRetry(() => import('./ClaimsTab.tsx'), (m) => m.ClaimsTab);
-const CustodyTab = lazyWithRetry(() => import('./CustodyTab.tsx'), (m) => m.CustodyTab);
-const AllItemsTab = lazyWithRetry(() => import('./AllItemsTab.tsx'), (m) => m.AllItemsTab);
-const RolesTab = lazyWithRetry(() => import('./RolesTab.tsx'), (m) => m.RolesTab);
-const PersonasTab = lazyWithRetry(() => import('./PersonasTab.tsx'), (m) => m.PersonasTab);
+const ClaimsTab = lazy(() => import('./ClaimsTab.tsx').then((m) => ({ default: m.ClaimsTab })));
+const CustodyTab = lazy(() => import('./CustodyTab.tsx').then((m) => ({ default: m.CustodyTab })));
+const AllItemsTab = lazy(() => import('./AllItemsTab.tsx').then((m) => ({ default: m.AllItemsTab })));
+const RolesTab = lazy(() => import('./RolesTab.tsx').then((m) => ({ default: m.RolesTab })));
+const PersonasTab = lazy(() => import('./PersonasTab.tsx').then((m) => ({ default: m.PersonasTab })));
 
 export type DeskTab = 'claims' | 'custody' | 'all_items' | 'roles' | 'personas';
 
@@ -145,10 +143,9 @@ export const AdminTabContent: React.FC<{
   activeTab, transitionClass = 'tab-fade-in', handlers, currentUser, isAdmin, isSecurity, canUsePersonaSimulation,
   physicalCustodyItems, pendingClaims, desk,
 }) => (
-  <SectionErrorBoundary resetKey={activeTab} sectionLabel="this desk section">
-    <Suspense fallback={<div className="p-6 text-sm text-[#5C554C] dark:text-[#A8A095]">Loading desk section…</div>}>
-      <div key={activeTab} className={transitionClass}>
-        {activeTab === 'claims' && (
+  <Suspense fallback={<div className="p-6 text-sm text-[#5C554C] dark:text-[#A8A095]">Loading desk section…</div>}>
+    <div key={activeTab} className={transitionClass}>
+      {activeTab === 'claims' && (
         <ClaimsTab
           pendingClaims={pendingClaims}
           items={handlers.items}
@@ -198,7 +195,6 @@ export const AdminTabContent: React.FC<{
           currentUserId={currentUser.id}
           currentUserEmail={currentUser.email}
           isAdmin={isAdmin}
-          isDemoMode={Boolean(handlers.isDemoMode)}
           isMasterOwner={desk.isMasterOwner}
           onSuccessNotice={desk.showNotification}
           onErrorNotice={desk.showError}
@@ -211,7 +207,6 @@ export const AdminTabContent: React.FC<{
           onSuccessNotice={desk.showNotification}
         />
       )}
-      </div>
-    </Suspense>
-  </SectionErrorBoundary>
+    </div>
+  </Suspense>
 );

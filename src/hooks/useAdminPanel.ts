@@ -4,10 +4,9 @@ import { formatDateDDMMYYYY } from '../utils/dateFormatter.ts';
 import { sanitizeCsvCell } from '../utils/csv.ts';
 import {
   fetchItemPrivateDetails,
-  ItemPrivateDetails,
   fetchCampusAuditCounts,
-  CampusAuditCounts,
-} from '../services/firestoreService.ts';
+} from '../services/firestore/items.ts';
+import type { ItemPrivateDetails, CampusAuditCounts } from '../services/firestore/helpers.ts';
 import { isMasterAdminUser } from '../utils/admin.ts';
 import { trapFocusOnTab } from '../utils/modalFocus.ts';
 import { reportError } from '../components/ErrorBoundary.tsx';

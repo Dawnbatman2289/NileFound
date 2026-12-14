@@ -5,21 +5,13 @@
  * Route views, status banners, dev persona bar, and lazy page rendering.
  */
 
-import React, { Suspense } from 'react';
+import React, { lazy, Suspense, useCallback } from 'react';
 import { FeedView } from '../components/FeedView.tsx';
-import { SectionErrorBoundary } from '../components/ErrorBoundary.tsx';
 import { getAppTabTransitionClass } from '../utils/chat.ts';
-import { lazyWithRetry } from '../utils/lazyWithRetry.ts';
 import { useAppContext } from '../providers/AppContext.tsx';
 
-const AdminPanel = lazyWithRetry(
-  () => import('../components/AdminPanel.tsx'),
-  (m) => m.AdminPanel
-);
-const LoginPage = lazyWithRetry(
-  () => import('../components/LoginPage.tsx'),
-  (m) => m.LoginPage
-);
+const AdminPanel = lazy(() => import('../components/AdminPanel.tsx').then((m) => ({ default: m.AdminPanel })));
+const LoginPage = lazy(() => import('../components/LoginPage.tsx').then((m) => ({ default: m.LoginPage })));
 
 export const AppStatusBanners: React.FC = () => {
   const { authSession, handleResetAllDemoData } = useAppContext();
@@ -128,6 +120,24 @@ export const AppRoutes: React.FC = () => {
     isReportModalOpen || selectedItemForClaim || activeChatTarget || isPrivacyModalOpen
   );
 
+  const handleOpenDefaultReport = useCallback(() => openReportModal(null), [openReportModal]);
+  const handleOpenDeskReport = useCallback(
+    () => openReportModal({ type: 'found', holdingLocation: 'security_main_gate', location: 'Main Campus Gate' }),
+    [openReportModal]
+  );
+  const handleNavigateToFeed = useCallback(() => setActiveTab('feed'), [setActiveTab]);
+  const { isSimulating, handleSwitchPersona, completeVerifiedSignIn } = authSession;
+  const handleLogin = useCallback(
+    (user: Parameters<typeof completeVerifiedSignIn>[0]) => {
+      if (import.meta.env.DEV && user.id.startsWith('demo-') && isSimulating) {
+        return handleSwitchPersona(user);
+      }
+      completeVerifiedSignIn(user);
+      setActiveTab(user.role === 'admin' || user.role === 'security' ? 'admin' : 'feed');
+    },
+    [isSimulating, handleSwitchPersona, completeVerifiedSignIn, setActiveTab]
+  );
+
   return (
     <>
       <main className="flex-1 max-w-7xl w-full min-w-0 mx-auto p-4 sm:p-6 lg:p-8 pb-24 sm:pb-6 overflow-x-clip">
@@ -146,7 +156,7 @@ export const AppRoutes: React.FC = () => {
                 itemsError={itemsFeed.itemsError}
                 onRetryLoadItems={itemsFeed.retryLoadItems}
                 onClaimItem={handleClaimItem}
-                onOpenReportModal={() => openReportModal(null)}
+                onOpenReportModal={handleOpenDefaultReport}
                 onFoundMatch={handleFoundMatch}
                 onFetchHandoverContact={handleFetchHandoverContact}
                 onFetchFullPhoto={itemsFeed.handleFetchFullPhoto}
@@ -167,73 +177,51 @@ export const AppRoutes: React.FC = () => {
             )}
 
             {activeTab === 'admin' && (
-              <SectionErrorBoundary
-                resetKey={activeTab}
-                sectionLabel="Operations Desk"
-                resetLabel="Back to Campus Feed"
-                onReset={() => setActiveTab('feed')}
-              >
-                <Suspense fallback={<div className="p-6 text-sm text-[#4A443C] dark:text-[#CEC7BB]">Loading operations desk…</div>}>
-                  <AdminPanel
-                    currentUser={authSession.currentUser}
-                    items={itemsFeed.mergedItems}
-                    claims={claimsState.claims}
-                    isDemoMode={authSession.isDemoMode}
-                    lowDataMode={lowDataMode}
-                    hasMoreItems={itemsFeed.hasMoreItems}
-                    claimsError={claimsState.claimsError}
-                    onRetryClaims={claimsState.retryClaims}
-                    hasMoreClaims={claimsState.hasMoreClaims}
-                    isLoadingMoreClaims={claimsState.isLoadingMoreClaims}
-                    onLoadMoreClaims={claimsState.handleLoadMoreClaims}
-                    onFetchClaimPrivateDetails={claimsState.handleFetchClaimPrivateDetails}
-                    onFetchFullPhoto={itemsFeed.handleFetchFullPhoto}
-                    onLoadAll={itemsFeed.handleLoadAllItems}
-                    onUpdateItemStatus={itemsFeed.handleUpdateItemStatus}
-                    onConfirmCustody={itemsFeed.handleConfirmCustody}
-                    onDeleteItem={itemsFeed.handleDeleteItem}
-                    onApproveClaim={claimsState.handleApproveClaim}
-                    onRejectClaim={claimsState.handleRejectClaim}
-                    onExpireOldItems={itemsFeed.handleExpireOldItems}
-                    onOpenClaimChat={openClaimChat}
-                    onOpenAddFoundItem={() =>
-                      openReportModal({ type: 'found', holdingLocation: 'security_main_gate', location: 'Main Campus Gate' })
-                    }
-                    unreadChatClaimIds={unreadChatClaimIds}
-                    onNavigateToLogin={navigateToLogin}
-                    onSwitchPersona={authSession.canUsePersonaSimulation ? authSession.handleSwitchPersona : undefined}
-                    devPersonas={authSession.devPersonas}
-                  />
-                </Suspense>
-              </SectionErrorBoundary>
+              <Suspense fallback={<div className="p-6 text-sm text-[#4A443C] dark:text-[#CEC7BB]">Loading operations desk…</div>}>
+                <AdminPanel
+                  currentUser={authSession.currentUser}
+                  items={itemsFeed.mergedItems}
+                  claims={claimsState.claims}
+                  isDemoMode={authSession.isDemoMode}
+                  lowDataMode={lowDataMode}
+                  hasMoreItems={itemsFeed.hasMoreItems}
+                  claimsError={claimsState.claimsError}
+                  onRetryClaims={claimsState.retryClaims}
+                  hasMoreClaims={claimsState.hasMoreClaims}
+                  isLoadingMoreClaims={claimsState.isLoadingMoreClaims}
+                  onLoadMoreClaims={claimsState.handleLoadMoreClaims}
+                  onFetchClaimPrivateDetails={claimsState.handleFetchClaimPrivateDetails}
+                  onFetchFullPhoto={itemsFeed.handleFetchFullPhoto}
+                  onLoadAll={itemsFeed.handleLoadAllItems}
+                  onUpdateItemStatus={itemsFeed.handleUpdateItemStatus}
+                  onConfirmCustody={itemsFeed.handleConfirmCustody}
+                  onDeleteItem={itemsFeed.handleDeleteItem}
+                  onApproveClaim={claimsState.handleApproveClaim}
+                  onRejectClaim={claimsState.handleRejectClaim}
+                  onExpireOldItems={itemsFeed.handleExpireOldItems}
+                  onOpenClaimChat={openClaimChat}
+                  onOpenAddFoundItem={handleOpenDeskReport}
+                  unreadChatClaimIds={unreadChatClaimIds}
+                  onNavigateToLogin={navigateToLogin}
+                  onSwitchPersona={authSession.canUsePersonaSimulation ? authSession.handleSwitchPersona : undefined}
+                  devPersonas={authSession.devPersonas}
+                />
+              </Suspense>
             )}
 
             {activeTab === 'login' && (
-              <SectionErrorBoundary
-                resetKey={activeTab}
-                sectionLabel="Campus Sign-In"
-                resetLabel="Back to Campus Feed"
-                onReset={() => setActiveTab('feed')}
-              >
-                <Suspense fallback={<div className="p-6 text-sm text-[#4A443C] dark:text-[#CEC7BB]">Loading sign-in…</div>}>
-                  <LoginPage
-                    currentUser={authSession.currentUser}
-                    onLogin={(user) => {
-                      if (import.meta.env.DEV && user.id.startsWith('demo-') && authSession.isSimulating) {
-                        return authSession.handleSwitchPersona(user);
-                      }
-                      authSession.completeVerifiedSignIn(user);
-                      setActiveTab(user.role === 'admin' || user.role === 'security' ? 'admin' : 'feed');
-                    }}
-                    onLogout={handleAppLogout}
-                    onNavigateToFeed={() => setActiveTab('feed')}
-                    sessionAuthError={authSession.authError}
-                    onClearSessionAuthError={authSession.clearAuthError}
-                    devPersonas={authSession.devPersonas}
-                    onSwitchDemoPersona={import.meta.env.DEV ? authSession.handleSwitchPersona : undefined}
-                  />
-                </Suspense>
-              </SectionErrorBoundary>
+              <Suspense fallback={<div className="p-6 text-sm text-[#4A443C] dark:text-[#CEC7BB]">Loading sign-in…</div>}>
+                <LoginPage
+                  currentUser={authSession.currentUser}
+                  onLogin={handleLogin}
+                  onLogout={handleAppLogout}
+                  onNavigateToFeed={handleNavigateToFeed}
+                  sessionAuthError={authSession.authError}
+                  onClearSessionAuthError={authSession.clearAuthError}
+                  devPersonas={authSession.devPersonas}
+                  onSwitchDemoPersona={import.meta.env.DEV ? authSession.handleSwitchPersona : undefined}
+                />
+              </Suspense>
             )}
           </div>
         )}
@@ -242,7 +230,7 @@ export const AppRoutes: React.FC = () => {
       {activeTab === 'feed' && !hasOpenModal && (
         <button
           type="button"
-          onClick={() => openReportModal(null)}
+          onClick={handleOpenDefaultReport}
           className="sm:hidden fixed right-4 bottom-4 z-40 min-h-12 px-5 bg-[#0F6E6E] hover:bg-[#0C5656] text-white rounded-[10px] shadow-lg font-semibold text-sm cursor-pointer btn-campus"
           aria-label="Report an item"
         >

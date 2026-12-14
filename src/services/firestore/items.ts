@@ -21,12 +21,8 @@ import {
   assertFirestoreReady, mapDocToCampusItem, withOfflineRetry,
 } from './helpers.ts';
 import { fetchUserRole } from './roles.ts';
-import {
-  uploadItemPhotosToStorage,
-  cleanupStoragePaths,
-  deleteItemPhotosFromStorage,
-} from '../storage/itemPhotos.ts';
 import { isValidStorageImageUrl } from '../../utils/imageCompressor.ts';
+import { planItemDeleteBatches } from '../../utils/claimDecision.ts';
 
 export function subscribeToRealtimeItems(
   pageLimit: number,
@@ -128,11 +124,14 @@ export interface SavedItemResult {
 }
 
 export async function saveItemToFirestore(item: CampusItem, user?: User | null): Promise<SavedItemResult> {
-  if (!auth.currentUser) throw new Error('You must be signed in with a verified Nile account to report an item.');
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified || !fbUser.email) {
+    throw new Error('You must be signed in with a verified Nile account to report an item.');
+  }
 
-  const uid = auth.currentUser.uid;
-  const email = normalizeNileEmail(auth.currentUser.email || 'student@nileuniversity.edu.ng');
-  const name = resolveDisplayName(auth.currentUser.displayName, email);
+  const uid = fbUser.uid;
+  const email = normalizeNileEmail(fbUser.email);
+  const name = resolveDisplayName(fbUser.displayName, email);
   const isStudentId = item.category === 'student_id';
   const resolvedHoldingLocation = isStudentId && item.type === 'found' ? 'security_main_gate' : item.holdingLocation;
   const isDeskFound = item.type === 'found' && resolvedHoldingLocation !== 'finder_holding';
@@ -143,7 +142,7 @@ export async function saveItemToFirestore(item: CampusItem, user?: User | null):
   const itemRef = doc(collection(db, ITEMS));
   const uploaded =
     !isStudentId && (item.photoFile || item.thumbFile)
-      ? await uploadItemPhotosToStorage({
+      ? await (await import('../storage/itemPhotos.ts')).uploadItemPhotosToStorage({
           itemId: itemRef.id,
           authorId: uid,
           photoFile: item.photoFile,
@@ -201,6 +200,7 @@ export async function saveItemToFirestore(item: CampusItem, user?: User | null):
     };
   } catch (error) {
     if (uploaded.uploadedPaths.length > 0) {
+      const { cleanupStoragePaths } = await import('../storage/itemPhotos.ts');
       await cleanupStoragePaths(uploaded.uploadedPaths);
     }
     handleFirestoreError(error, OperationType.CREATE, ITEMS);
@@ -342,66 +342,104 @@ async function fetchAllPaginatedDocs(baseQuery: Query<DocumentData>): Promise<Qu
   return docs;
 }
 
-export async function deleteItemFromFirestore(itemId: string): Promise<void> {
+export interface DeleteItemOptions {
+  isAdmin?: boolean;
+  item?: Pick<CampusItem, 'type' | 'category' | 'imageUrl' | 'thumbUrl'>;
+}
+
+export async function deleteItemFromFirestore(itemId: string, options?: DeleteItemOptions): Promise<void> {
   try {
     assertFirestoreReady();
     const uid = auth.currentUser?.uid;
-    const isAdminUser = Boolean(uid && (await fetchUserRole(uid)) === 'admin');
+    const isAdminUser = options?.isAdmin !== undefined ? options.isAdmin : Boolean(uid && (await fetchUserRole(uid)) === 'admin');
     if (!isAdminUser && !uid) {
       throw new Error('You must be signed in to delete this item.');
     }
 
+    const itemRef = doc(db, ITEMS, itemId);
+    let itemMeta = options?.item;
+    if (!itemMeta) {
+      const itemSnap = await getDoc(itemRef);
+      if (itemSnap.exists()) {
+        const d = itemSnap.data();
+        itemMeta = {
+          type: d.type,
+          category: d.category,
+          imageUrl: d.imageUrl,
+          thumbUrl: d.thumbUrl,
+        };
+      }
+    }
+
+    const isFoundItem = !itemMeta || itemMeta.type === 'found';
     const claimsQuery = isAdminUser
       ? query(collection(db, CLAIMS), where('itemId', '==', itemId))
       : query(collection(db, CLAIMS), where('itemId', '==', itemId), where('finderId', '==', uid));
 
-    const [privateClaimsDocs, claimsDocs] = await Promise.all([
-      fetchAllPaginatedDocs(query(collection(db, ITEMS, itemId, 'privateClaims'))),
-      fetchAllPaginatedDocs(claimsQuery),
-    ]);
+    const [privateClaimsDocs, claimsDocs] = isFoundItem
+      ? await Promise.all([
+          fetchAllPaginatedDocs(query(collection(db, ITEMS, itemId, 'privateClaims'))),
+          fetchAllPaginatedDocs(claimsQuery),
+        ])
+      : [[], []];
 
-    const messageDocsPerClaim = await Promise.all(
-      claimsDocs.map((claimDoc) =>
-        fetchAllPaginatedDocs(query(collection(db, CLAIMS, claimDoc.id, 'messages')))
-      )
-    );
-
-    const messageRefsToDelete = messageDocsPerClaim.flatMap((docs) =>
-      docs
-        .filter((d) => isAdminUser || (uid && d.data().senderId === uid))
-        .map((d) => d.ref)
+    const claimGroups = await Promise.all(
+      claimsDocs.map(async (claimDoc) => {
+        const msgDocs = await fetchAllPaginatedDocs(query(collection(db, CLAIMS, claimDoc.id, 'messages')));
+        const ownMessageRefs: ReturnType<typeof doc>[] = [];
+        const otherMessageRefs: ReturnType<typeof doc>[] = [];
+        for (const msgDoc of msgDocs) {
+          if (isAdminUser || (uid && msgDoc.data().senderId === uid)) {
+            ownMessageRefs.push(msgDoc.ref);
+          } else {
+            otherMessageRefs.push(msgDoc.ref);
+          }
+        }
+        return { claimRef: claimDoc.ref, ownMessageRefs, otherMessageRefs };
+      })
     );
 
     const mediaRef = doc(db, ITEMS, itemId, 'media', 'full');
     const privateDetailsRef = doc(db, ITEMS, itemId, 'private', 'details');
     const secretRef = doc(db, ITEMS, itemId, 'secrets', 'verification');
 
-    let subdocRefs = [mediaRef, privateDetailsRef, secretRef];
+    const hasLegacyMedia =
+      !itemMeta ||
+      (itemMeta.category !== 'student_id' &&
+        Boolean(itemMeta.thumbUrl) &&
+        !isValidStorageImageUrl(itemMeta.imageUrl));
+    const candidateSubdocRefs = [
+      privateDetailsRef,
+      ...(isFoundItem ? [secretRef] : []),
+      ...(hasLegacyMedia ? [mediaRef] : []),
+    ];
+
+    let subdocRefs = candidateSubdocRefs;
     if (!isAdminUser) {
-      const subdocSnaps = await Promise.all([
-        getDoc(mediaRef),
-        getDoc(privateDetailsRef),
-        getDoc(secretRef),
-      ]);
+      const subdocSnaps = await Promise.all(candidateSubdocRefs.map((ref) => getDoc(ref)));
       subdocRefs = subdocSnaps
         .filter((snap) => snap.exists() && snap.data()?.authorId === uid)
         .map((snap) => snap.ref);
     }
 
-    const refsToDelete = [
-      ...messageRefsToDelete,
-      ...subdocRefs,
-      ...privateClaimsDocs.map((d) => d.ref),
-      ...claimsDocs.map((d) => d.ref),
-      doc(db, ITEMS, itemId),
-    ];
-
-    for (let i = 0; i < refsToDelete.length; i += 450) {
+    const batches = planItemDeleteBatches(
+      claimGroups,
+      [...subdocRefs, ...privateClaimsDocs.map((d) => d.ref), itemRef]
+    );
+    for (const refsChunk of batches) {
       const batch = writeBatch(db);
-      refsToDelete.slice(i, i + 450).forEach((ref) => batch.delete(ref));
+      refsChunk.forEach((ref) => batch.delete(ref));
       await batch.commit();
     }
-    await deleteItemPhotosFromStorage(itemId);
+
+    const hasStoragePhotos =
+      !itemMeta ||
+      (itemMeta.category !== 'student_id' &&
+        (isValidStorageImageUrl(itemMeta.imageUrl) || isValidStorageImageUrl(itemMeta.thumbUrl)));
+    if (hasStoragePhotos) {
+      const { deleteItemPhotosFromStorage } = await import('../storage/itemPhotos.ts');
+      await deleteItemPhotosFromStorage(itemId);
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `${ITEMS}/${itemId}`);
   }

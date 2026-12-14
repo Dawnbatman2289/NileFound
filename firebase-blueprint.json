@@ -50,6 +50,18 @@
       },
       "required": ["itemId", "authorId", "expectedAnswer", "createdAt"]
     },
+    "ItemMedia": {
+      "title": "ItemMedia",
+      "description": "Legacy full-resolution photo document stored outside feed list docs (never for student_id).",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string", "maxLength": 128 },
+        "authorId": { "type": "string", "maxLength": 128 },
+        "dataUrl": { "type": "string", "maxLength": 140000, "pattern": "^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["itemId", "authorId", "dataUrl", "createdAt"]
+    },
     "Claim": {
       "title": "Claim",
       "description": "Ownership claim metadata keyed deterministically as {itemId}_{claimantUid}.",
@@ -181,6 +193,10 @@
     "/items/{itemId}/privateClaims/{claimId}": {
       "schema": "PrivateClaim",
       "description": "Private claimant contact details and submitted answer readable by the claimant, item author, and campus staff/admins."
+    },
+    "/items/{itemId}/media/{mediaId}": {
+      "schema": "ItemMedia",
+      "description": "Legacy full-resolution item photo subcollection (never populated for student_id items)."
     },
     "/claims/{claimId}": {
       "schema": "Claim",

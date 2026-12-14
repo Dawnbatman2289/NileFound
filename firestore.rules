@@ -395,7 +395,6 @@ service cloud.firestore {
         );
         allow delete: if isValidId(claimId) && (
           isAdmin()
-          || (isVerifiedUser() && resource.data.claimantId == request.auth.uid)
           || (isVerifiedUser() && get(/databases/$(database)/documents/items/$(itemId)).data.authorId == request.auth.uid)
         );
       }
@@ -547,6 +546,12 @@ service cloud.firestore {
         allow delete: if isValidId(claimId) && isValidId(messageId) && (
           isAdmin()
           || (isVerifiedUser() && resource.data.senderId == request.auth.uid)
+          || (
+            isVerifiedUser()
+            && exists(/databases/$(database)/documents/claims/$(claimId))
+            && get(/databases/$(database)/documents/claims/$(claimId)).data.finderId == request.auth.uid
+            && !existsAfter(/databases/$(database)/documents/claims/$(claimId))
+          )
         );
       }
     }

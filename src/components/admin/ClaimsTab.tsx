@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { AlertTriangle, CheckCircle, MessageSquare, XCircle } from 'lucide-react';
 import { CampusItem, ClaimRecord } from '../../types/index.ts';
 import { formatDateDDMMYYYY } from '../../utils/dateFormatter.ts';
-import { fetchItemPrivateDetails } from '../../services/firestoreService.ts';
+import { fetchItemPrivateDetails } from '../../services/firestore/items.ts';
 import { reportError } from '../ErrorBoundary.tsx';
 import { ADMIN_CARD } from './adminStyles.ts';
 

@@ -10,6 +10,20 @@ import type { QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
 import type { CampusItem, ClaimRecord, DemoPersonaOption, User } from '../types/index.ts';
 import type { ClaimsCursor } from '../services/firestore/helpers.ts';
 
+export function patchCampusItemList(
+  list: CampusItem[],
+  itemId: string,
+  patch: Partial<CampusItem>
+): CampusItem[] {
+  let changed = false;
+  const next = list.map((it) => {
+    if (it.id !== itemId) return it;
+    changed = true;
+    return { ...it, ...patch };
+  });
+  return changed ? next : list;
+}
+
 export interface AuthSessionState {
   isSimulating: boolean;
   isDemoMode: boolean;

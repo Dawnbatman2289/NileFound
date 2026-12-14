@@ -55,6 +55,7 @@ export function useNotifications({
   );
   const [activeToast, setActiveToast] = useState<CampusNotification | null>(null);
   const hasLoadedInitialRef = useRef(false);
+  const liveNotifIdsRef = useRef<Set<string>>(new Set());
 
   const userId = currentUser?.id;
   const userRole = currentUser?.role;
@@ -67,32 +68,33 @@ export function useNotifications({
 
   useEffect(() => {
     hasLoadedInitialRef.current = false;
+    liveNotifIdsRef.current = new Set();
     if (isDemoMode || !userId || !auth.currentUser?.emailVerified) {
       setLiveNotifications([]);
       return;
     }
     return attachAsyncSubscription(
       async (isActive) => {
-        const { subscribeToRealtimeNotifications } = await import('../services/firestoreService.ts');
+        const { subscribeToRealtimeNotifications } = await import('../services/firestore/notifications.ts');
         if (!isActive()) return () => {};
         return subscribeToRealtimeNotifications(
           currentUser,
           (realtimeNotifs) => {
             if (!isActive()) return;
-            setLiveNotifications((prev) => {
-              if (!hasLoadedInitialRef.current) {
-                hasLoadedInitialRef.current = true;
-                return realtimeNotifs;
-              }
-              const prevIds = new Set(prev.map((n) => n.id));
-              const newest = realtimeNotifs[0];
-              if (shouldAlertIncomingNotification(prevIds, newest, userId)) {
-                playNotificationChime();
-                setActiveToast(newest);
-                sendBrowserPushNotification(newest.title, { body: newest.message });
-              }
-              return realtimeNotifs;
-            });
+            if (!hasLoadedInitialRef.current) {
+              hasLoadedInitialRef.current = true;
+              liveNotifIdsRef.current = new Set(realtimeNotifs.map((n) => n.id));
+              setLiveNotifications(realtimeNotifs);
+              return;
+            }
+            const newest = realtimeNotifs[0];
+            if (shouldAlertIncomingNotification(liveNotifIdsRef.current, newest, userId)) {
+              playNotificationChime();
+              setActiveToast(newest);
+              sendBrowserPushNotification(newest.title, { body: newest.message });
+            }
+            liveNotifIdsRef.current = new Set(realtimeNotifs.map((n) => n.id));
+            setLiveNotifications(realtimeNotifs);
           },
           (err) => {
             if (isActive()) reportError('subscribeToRealtimeNotifications failed', err);
@@ -149,13 +151,14 @@ export function useNotifications({
         return;
       }
 
-      import('../services/firestoreService.ts')
+      import('../services/firestore/notifications.ts')
         .then(({ saveNotificationToFirestore }) => saveNotificationToFirestore(record))
         .catch((err) => reportError('saveNotificationToFirestore failed', err));
       const isForCurrentUser =
         record.recipientUid === activeUser?.id ||
         (record.recipientUid === 'admin' && canUserModerate(activeUser));
       if (isForCurrentUser) {
+        liveNotifIdsRef.current.add(record.id);
         setLiveNotifications((prev) => [record, ...prev.filter((n) => n.id !== record.id)]);
         if (toast) {
           playNotificationChime();
@@ -178,7 +181,7 @@ export function useNotifications({
       return;
     }
     setLiveNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-    import('../services/firestoreService.ts')
+    import('../services/firestore/notifications.ts')
       .then(({ markNotificationsReadInFirestore }) => markNotificationsReadInFirestore(unreadIds))
       .catch((err) => reportError('Mark notifications read failed', err));
   }, [isDemoMode]);
@@ -190,7 +193,7 @@ export function useNotifications({
         return;
       }
       setLiveNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
-      import('../services/firestoreService.ts')
+      import('../services/firestore/notifications.ts')
         .then(({ markNotificationAsReadInFirestore }) => markNotificationAsReadInFirestore(id))
         .catch((err) => reportError('Mark notification read failed', err));
     },
@@ -210,7 +213,7 @@ export function useNotifications({
         return;
       }
       setLiveNotifications((prev) => prev.map((n) => (unreadSet.has(n.id) ? { ...n, read: true } : n)));
-      import('../services/firestoreService.ts')
+      import('../services/firestore/notifications.ts')
         .then(({ markNotificationsReadInFirestore }) => markNotificationsReadInFirestore(unreadIds))
         .catch((err) => reportError('Mark chat notifications read failed', err));
     },
@@ -218,20 +221,33 @@ export function useNotifications({
   );
 
   const clearNotifications = useCallback(() => {
+    liveNotifIdsRef.current = new Set();
     setLiveNotifications([]);
     setDemoNotifications([]);
     safeRemoveStorage(DEMO_NOTIFS_KEY);
     setActiveToast(null);
   }, []);
 
-  return {
-    notifications,
-    activeToast,
-    dispatchNotification,
-    dismissToast,
-    markAllAsRead,
-    markAsRead,
-    markClaimChatNotificationsRead,
-    clearNotifications,
-  };
+  return useMemo(
+    () => ({
+      notifications,
+      activeToast,
+      dispatchNotification,
+      dismissToast,
+      markAllAsRead,
+      markAsRead,
+      markClaimChatNotificationsRead,
+      clearNotifications,
+    }),
+    [
+      notifications,
+      activeToast,
+      dispatchNotification,
+      dismissToast,
+      markAllAsRead,
+      markAsRead,
+      markClaimChatNotificationsRead,
+      clearNotifications,
+    ]
+  );
 }

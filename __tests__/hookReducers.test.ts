@@ -4,6 +4,7 @@ import {
   authSessionReducer,
   claimsReducer,
   itemsFeedReducer,
+  patchCampusItemList,
   type AuthSessionState,
   type ClaimsState,
   type ItemsFeedState,
@@ -195,5 +196,17 @@ test('claimsReducer preserves paginated older claims and private details across 
 
   const reset = claimsReducer(liveRefresh, { type: 'RESET_LISTENER' });
   assert.deepEqual(reset.olderClaims, []);
+});
+
+test('patchCampusItemList returns same reference when itemId is absent and patches target item', () => {
+  const list = [sampleItem('item-1'), sampleItem('item-2')];
+  const unchanged = patchCampusItemList(list, 'missing-id', { status: 'verified' });
+  assert.equal(unchanged, list);
+
+  const patched = patchCampusItemList(list, 'item-2', { status: 'verified', persistedStatus: 'verified' });
+  assert.notEqual(patched, list);
+  assert.equal(patched[0], list[0]);
+  assert.equal(patched[1].status, 'verified');
+  assert.equal(patched[1].persistedStatus, 'verified');
 });
 

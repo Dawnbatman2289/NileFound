@@ -5,7 +5,7 @@ import { CampusItem, ClaimRecord } from '../../types/index.ts';
 import { formatDateDDMMYYYY } from '../../utils/dateFormatter.ts';
 import { isValidDisplayImageUrl } from '../../utils/imageCompressor.ts';
 import { shouldCloseBackdropClick } from '../../utils/modalFocus.ts';
-import type { ItemPrivateDetails } from '../../services/firestoreService.ts';
+import type { ItemPrivateDetails } from '../../services/firestore/helpers.ts';
 import { canStaffModerateItem } from '../../utils/admin.ts';
 import { reportError } from '../ErrorBoundary.tsx';
 import { ADMIN_CARD } from './adminStyles.ts';

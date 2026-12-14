@@ -1727,3 +1727,70 @@ test('hardened owner status transitions, stale claim guards, unpaired claims, an
   await assertFails(spoofBatch.commit());
 });
 
+test('claimants cannot strip privateClaims from active claims, and finders can atomically wipe claim messages when deleting their item', async () => {
+  const claimId = `cleanupItem_${CLAIMANT_UID}`;
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const adminDb = ctx.firestore();
+    await setDoc(doc(adminDb, 'items/cleanupItem'), {
+      title: 'Black HP Charger',
+      type: 'found',
+      category: 'phone_tech',
+      description: 'Found in Block B.',
+      location: 'Block B',
+      status: 'claim_requested',
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await setDoc(doc(adminDb, `claims/${claimId}`), {
+      itemId: 'cleanupItem',
+      itemTitle: 'Black HP Charger',
+      claimantId: CLAIMANT_UID,
+      finderId: FINDER_UID,
+      status: 'pending',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await setDoc(doc(adminDb, `items/cleanupItem/privateClaims/${claimId}`), {
+      itemId: 'cleanupItem',
+      claimId,
+      claimantId: CLAIMANT_UID,
+      claimantName: 'Aisha',
+      claimantEmail: CLAIMANT_EMAIL,
+      submittedAnswer: 'Tape near plug',
+      createdAt: new Date(),
+    });
+    await setDoc(doc(adminDb, `claims/${claimId}/messages/cMsg1`), {
+      senderId: CLAIMANT_UID,
+      senderRole: 'Claimant',
+      text: 'Can I pick this up at 2pm?',
+      createdAt: new Date(),
+    });
+    await setDoc(doc(adminDb, `claims/${claimId}/messages/fMsg1`), {
+      senderId: FINDER_UID,
+      senderRole: 'Finder',
+      text: 'Yes, meet at Block B reception.',
+      createdAt: new Date(),
+    });
+  });
+
+  const finderDb = testEnv.authenticatedContext(FINDER_UID, verifiedToken(FINDER_EMAIL)).firestore();
+  const claimantDb = testEnv.authenticatedContext(CLAIMANT_UID, verifiedToken(CLAIMANT_EMAIL)).firestore();
+
+  // Denied: claimant cannot delete their privateClaims record while claim remains
+  await assertFails(deleteDoc(doc(claimantDb, `items/cleanupItem/privateClaims/${claimId}`)));
+
+  // Denied: finder cannot delete claimant's chat message alone without deleting the parent claim
+  await assertFails(deleteDoc(doc(finderDb, `claims/${claimId}/messages/cMsg1`)));
+
+  // Allowed: finder atomically deletes claimant messages + privateClaim + claim + item in one batch
+  const cleanupBatch = writeBatch(finderDb);
+  cleanupBatch.delete(doc(finderDb, `claims/${claimId}/messages/cMsg1`));
+  cleanupBatch.delete(doc(finderDb, `claims/${claimId}/messages/fMsg1`));
+  cleanupBatch.delete(doc(finderDb, `items/cleanupItem/privateClaims/${claimId}`));
+  cleanupBatch.delete(doc(finderDb, `claims/${claimId}`));
+  cleanupBatch.delete(doc(finderDb, 'items/cleanupItem'));
+  await assertSucceeds(cleanupBatch.commit());
+});
+

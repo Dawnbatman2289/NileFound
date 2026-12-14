@@ -5,14 +5,14 @@
  * Realtime claims subscription, pagination, resubmission, and approval/rejection state hook.
  */
 
-import React, { useReducer, useEffect, useCallback, useRef } from 'react';
+import React, { useReducer, useEffect, useCallback, useRef, useMemo } from 'react';
 import { CampusItem, ClaimRecord, User } from '../types/index.ts';
 import { readJson, safeSetStorage } from '../utils/storage.ts';
 import { reportError } from '../components/ErrorBoundary.tsx';
 import { auth } from '../lib/firebaseAuth.ts';
 import { canUserModerate } from '../utils/admin.ts';
 import type { DispatchNotificationFn } from './useNotifications.ts';
-import { claimsReducer, type ClaimsState } from './reducers.ts';
+import { claimsReducer, patchCampusItemList, type ClaimsState } from './reducers.ts';
 import { attachAsyncSubscription } from '../utils/subscriptionLifecycle.ts';
 
 interface UseClaimsOptions {
@@ -62,6 +62,15 @@ export function useClaims({
     dispatch({ type: 'SET_CLAIMS', updater });
   }, []);
 
+  const patchItemLists = useCallback(
+    (itemId: string, status: CampusItem['status']) => {
+      const patch = { status, persistedStatus: status };
+      setItems((prev) => patchCampusItemList(prev, itemId, patch));
+      setOlderItems((prev) => patchCampusItemList(prev, itemId, patch));
+    },
+    [setItems, setOlderItems]
+  );
+
   const userId = currentUser?.id;
   const userRole = currentUser?.role;
   const userIsAdmin = currentUser?.isAdmin;
@@ -78,7 +87,7 @@ export function useClaims({
     dispatch({ type: 'RESET_LISTENER' });
     return attachAsyncSubscription(
       async (isActive) => {
-        const { subscribeToRealtimeClaims } = await import('../services/firestoreService.ts');
+        const { subscribeToRealtimeClaims } = await import('../services/firestore/claims.ts');
         if (!isActive()) return () => {};
         return subscribeToRealtimeClaims(
           currentUser,
@@ -111,7 +120,7 @@ export function useClaims({
     if (isDemoMode || state.isLoadingMoreClaims || !state.hasMoreClaims || !state.claimsCursor) return;
     dispatch({ type: 'START_LOAD_MORE' });
     try {
-      const { fetchMoreClaimsPage } = await import('../services/firestoreService.ts');
+      const { fetchMoreClaimsPage } = await import('../services/firestore/claims.ts');
       const page = await fetchMoreClaimsPage(currentUser, state.claimsCursor);
       hasSeededOrMutatedDemoRef.current = true;
       hasPaginatedRef.current = true;
@@ -125,7 +134,7 @@ export function useClaims({
   const handleFetchClaimPrivateDetails = useCallback(
     async (itemId: string, claimId: string) => {
       if (isDemoMode) return;
-      const { fetchClaimPrivateDetails } = await import('../services/firestoreService.ts');
+      const { fetchClaimPrivateDetails } = await import('../services/firestore/claims.ts');
       const priv = await fetchClaimPrivateDetails(itemId, claimId);
       setClaims((prev) =>
         prev.map((c) =>
@@ -160,23 +169,10 @@ export function useClaims({
           ...prev,
         ]);
       } else {
-        const { saveClaimToFirestore } = await import('../services/firestoreService.ts');
+        const { saveClaimToFirestore } = await import('../services/firestore/claims.ts');
         finalClaimId = await saveClaimToFirestore(newClaim, currentUser, matchingItem?.authorId);
       }
-      setItems((prev) =>
-        prev.map((it) =>
-          it.id === newClaim.itemId
-            ? { ...it, status: 'claim_requested', persistedStatus: 'claim_requested' }
-            : it
-        )
-      );
-      setOlderItems((prev) =>
-        prev.map((it) =>
-          it.id === newClaim.itemId
-            ? { ...it, status: 'claim_requested', persistedStatus: 'claim_requested' }
-            : it
-        )
-      );
+      patchItemLists(newClaim.itemId, 'claim_requested');
 
       if (matchingItem?.authorId && matchingItem.authorId !== fromUid) {
         dispatchNotification({
@@ -190,7 +186,7 @@ export function useClaims({
         });
       }
     },
-    [isDemoMode, currentUser, setClaims, setItems, setOlderItems, dispatchNotification]
+    [isDemoMode, currentUser, setClaims, patchItemLists, dispatchNotification]
   );
 
   const handleResubmitClaim = useCallback(
@@ -203,7 +199,7 @@ export function useClaims({
       const matchingItem = itemsRef.current.find((i) => i.id === claim.itemId);
 
       if (!isDemoMode) {
-        const { resubmitClaimInFirestore } = await import('../services/firestoreService.ts');
+        const { resubmitClaimInFirestore } = await import('../services/firestore/claims.ts');
         await resubmitClaimInFirestore(claim.id, claim.itemId, cleanAnswer);
       }
       setClaims((prev) =>
@@ -219,20 +215,7 @@ export function useClaims({
             : c
         )
       );
-      setItems((prev) =>
-        prev.map((it) =>
-          it.id === claim.itemId
-            ? { ...it, status: 'claim_requested', persistedStatus: 'claim_requested' }
-            : it
-        )
-      );
-      setOlderItems((prev) =>
-        prev.map((it) =>
-          it.id === claim.itemId
-            ? { ...it, status: 'claim_requested', persistedStatus: 'claim_requested' }
-            : it
-        )
-      );
+      patchItemLists(claim.itemId, 'claim_requested');
 
       if (matchingItem?.authorId && matchingItem.authorId !== fromUid) {
         dispatchNotification({
@@ -246,7 +229,7 @@ export function useClaims({
         });
       }
     },
-    [isDemoMode, currentUser, setClaims, setItems, setOlderItems, dispatchNotification]
+    [isDemoMode, currentUser, setClaims, patchItemLists, dispatchNotification]
   );
 
   const handleApproveClaim = useCallback(
@@ -260,7 +243,7 @@ export function useClaims({
           .map((c) => c.id);
 
         if (!isDemoMode) {
-          const { updateClaimStatusInFirestore } = await import('../services/firestoreService.ts');
+          const { updateClaimStatusInFirestore } = await import('../services/firestore/claims.ts');
           const finderFilter = canUserModerate(currentUser) ? undefined : fromUid;
           const result = await updateClaimStatusInFirestore(claimId, itemId, 'approved', finderFilter);
           autoRejectedIds = result.autoRejectedIds;
@@ -272,16 +255,7 @@ export function useClaims({
             c.id === claimId ? { ...c, status: 'approved' } : rejectedSet.has(c.id) ? { ...c, status: 'rejected' } : c
           )
         );
-        setItems((prev) =>
-          prev.map((it) =>
-            it.id === itemId ? { ...it, status: 'verified', persistedStatus: 'verified' } : it
-          )
-        );
-        setOlderItems((prev) =>
-          prev.map((it) =>
-            it.id === itemId ? { ...it, status: 'verified', persistedStatus: 'verified' } : it
-          )
-        );
+        patchItemLists(itemId, 'verified');
 
         if (claim?.claimantId) {
           dispatchNotification({
@@ -301,7 +275,7 @@ export function useClaims({
         return false;
       }
     },
-    [isDemoMode, currentUser, setClaims, setItems, setOlderItems, dispatchNotification]
+    [isDemoMode, currentUser, setClaims, patchItemLists, dispatchNotification]
   );
 
   const handleRejectClaim = useCallback(
@@ -317,22 +291,13 @@ export function useClaims({
 
         let nextItemStatus: CampusItem['status'] = localOtherPending === 0 ? 'open' : 'claim_requested';
         if (!isDemoMode) {
-          const { updateClaimStatusInFirestore } = await import('../services/firestoreService.ts');
+          const { updateClaimStatusInFirestore } = await import('../services/firestore/claims.ts');
           const finderFilter = canUserModerate(currentUser) ? undefined : fromUid;
           const result = await updateClaimStatusInFirestore(claimId, claim.itemId, 'rejected', finderFilter);
           nextItemStatus = result.nextItemStatus;
         }
         setClaims((prev) => prev.map((c) => (c.id === claimId ? { ...c, status: 'rejected' } : c)));
-        setItems((prev) =>
-          prev.map((it) =>
-            it.id === claim.itemId ? { ...it, status: nextItemStatus, persistedStatus: nextItemStatus } : it
-          )
-        );
-        setOlderItems((prev) =>
-          prev.map((it) =>
-            it.id === claim.itemId ? { ...it, status: nextItemStatus, persistedStatus: nextItemStatus } : it
-          )
-        );
+        patchItemLists(claim.itemId, nextItemStatus);
 
         if (claim.claimantId) {
           dispatchNotification({
@@ -352,7 +317,7 @@ export function useClaims({
         return false;
       }
     },
-    [isDemoMode, currentUser, setClaims, setItems, setOlderItems, dispatchNotification]
+    [isDemoMode, currentUser, setClaims, patchItemLists, dispatchNotification]
   );
 
   const removeClaimsForItem = useCallback(
@@ -362,20 +327,38 @@ export function useClaims({
   const clearClaims = useCallback(() => dispatch({ type: 'CLEAR_CLAIMS' }), []);
   const retryClaims = useCallback(() => dispatch({ type: 'RETRY_CLAIMS' }), []);
 
-  return {
-    claims: state.claims,
-    setClaims,
-    hasMoreClaims: state.hasMoreClaims,
-    isLoadingMoreClaims: state.isLoadingMoreClaims,
-    claimsError: state.claimsError,
-    retryClaims,
-    handleLoadMoreClaims,
-    handleFetchClaimPrivateDetails,
-    handleClaimSuccess,
-    handleResubmitClaim,
-    handleApproveClaim,
-    handleRejectClaim,
-    removeClaimsForItem,
-    clearClaims,
-  };
+  return useMemo(
+    () => ({
+      claims: state.claims,
+      setClaims,
+      hasMoreClaims: state.hasMoreClaims,
+      isLoadingMoreClaims: state.isLoadingMoreClaims,
+      claimsError: state.claimsError,
+      retryClaims,
+      handleLoadMoreClaims,
+      handleFetchClaimPrivateDetails,
+      handleClaimSuccess,
+      handleResubmitClaim,
+      handleApproveClaim,
+      handleRejectClaim,
+      removeClaimsForItem,
+      clearClaims,
+    }),
+    [
+      state.claims,
+      state.hasMoreClaims,
+      state.isLoadingMoreClaims,
+      state.claimsError,
+      setClaims,
+      retryClaims,
+      handleLoadMoreClaims,
+      handleFetchClaimPrivateDetails,
+      handleClaimSuccess,
+      handleResubmitClaim,
+      handleApproveClaim,
+      handleRejectClaim,
+      removeClaimsForItem,
+      clearClaims,
+    ]
+  );
 }

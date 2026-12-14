@@ -5,6 +5,7 @@ import { filterCampusItems } from '../src/utils/feedFilters.ts';
 import { sanitizeCsvCell } from '../src/utils/csv.ts';
 import { getTodayWatIsoDate } from '../src/utils/dateFormatter.ts';
 import { isSupportedImageFile } from '../src/utils/imageCompressor.ts';
+import { planItemDeleteBatches } from '../src/utils/claimDecision.ts';
 import type { CampusItem } from '../src/types/index.ts';
 
 const now = Date.parse('2026-11-07T12:00:00.000Z');
@@ -87,4 +88,31 @@ test('WAT calendar date helper uses Africa/Lagos timezone across UTC midnight', 
   // 23:30 UTC on 2026-11-12 is 00:30 WAT on 2026-11-13
   const watDate = getTodayWatIsoDate(new Date('2026-11-12T23:30:00.000Z'));
   assert.equal(watDate, '2026-11-13');
+});
+
+test('planItemDeleteBatches keeps each claim paired atomically with its chat messages', () => {
+  const batches = planItemDeleteBatches(
+    [
+      { claimRef: 'claim-1', ownMessageRefs: ['c1-m1'], otherMessageRefs: ['c1-m2', 'c1-m3'] },
+      { claimRef: 'claim-2', ownMessageRefs: ['c2-m1'], otherMessageRefs: ['c2-m2'] },
+    ],
+    ['private-details', 'item-1'],
+    4
+  );
+  assert.deepEqual(batches, [
+    ['c1-m1', 'c1-m2', 'c1-m3', 'claim-1'],
+    ['c2-m1', 'c2-m2', 'claim-2', 'private-details'],
+    ['item-1'],
+  ]);
+
+  const trimmed = planItemDeleteBatches(
+    [{ claimRef: 'big-claim', ownMessageRefs: ['o1', 'o2', 'o3'], otherMessageRefs: ['p1', 'p2'] }],
+    ['item-big'],
+    4
+  );
+  assert.deepEqual(trimmed, [
+    ['o1', 'o2'],
+    ['o3', 'p1', 'p2', 'big-claim'],
+    ['item-big'],
+  ]);
 });

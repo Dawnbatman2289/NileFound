@@ -208,9 +208,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const handleResetAllDemoData = useCallback(async () => {
     lastChatNotifSentRef.current = {};
     clearNotifications();
-    await import('../components/ClaimChatModal.tsx')
-      .then((m) => m.resetDemoChatThreads())
-      .catch((err) => reportError('Reset chat threads failed', err));
+    if (import.meta.env.DEV) {
+      await import('../components/ClaimChatModal.tsx')
+        .then((m) => m.resetDemoChatThreads())
+        .catch((err) => reportError('Reset chat threads failed', err));
+    }
     await authSession.handleResetDemoData();
   }, [clearNotifications, authSession]);
 
@@ -284,7 +286,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     (itemId: string) =>
       authSession.isDemoMode
         ? Promise.resolve({ authorName: 'Finder', authorEmail: 'finder@nileuniversity.edu.ng' })
-        : import('../services/firestoreService.ts').then((m) => m.fetchApprovedHandoverContact(itemId)),
+        : import('../services/firestore/items.ts').then((m) => m.fetchApprovedHandoverContact(itemId)),
     [authSession.isDemoMode]
   );
 
