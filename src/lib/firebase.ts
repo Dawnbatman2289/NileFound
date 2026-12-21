@@ -16,19 +16,10 @@ import {
   doc,
   getDocFromServer,
 } from 'firebase/firestore';
-import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { app, auth, OperationType, handleFirestoreError, type FirestoreErrorInfo } from './firebaseAuth.ts';
 
 export { app, auth, OperationType, handleFirestoreError, type FirestoreErrorInfo };
-
-const appCheckSiteKey = import.meta.env?.VITE_FIREBASE_APPCHECK_SITE_KEY;
-if (appCheckSiteKey) {
-  initializeAppCheck(app, {
-    provider: new ReCaptchaV3Provider(appCheckSiteKey),
-    isTokenAutoRefreshEnabled: true,
-  });
-}
 
 let firestore: ReturnType<typeof getFirestore>;
 try {

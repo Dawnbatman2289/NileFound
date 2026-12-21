@@ -1,11 +1,24 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import {defineConfig} from 'vite';
+import {defineConfig, loadEnv} from 'vite';
 
-export default defineConfig(() => {
+export default defineConfig(({command, mode}) => {
+  const env = loadEnv(mode, process.cwd(), 'VITE_');
+  const warnMissingAppCheckKey = {
+    name: 'warn-missing-appcheck-site-key',
+    buildStart() {
+      if (command === 'build' && !env.VITE_FIREBASE_APPCHECK_SITE_KEY?.trim()) {
+        console.warn(
+          '\n[NileFound] Warning: VITE_FIREBASE_APPCHECK_SITE_KEY is not set. ' +
+          'App Check will be disabled in this production build and enforced Firebase requests will fail.\n'
+        );
+      }
+    },
+  };
+
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), warnMissingAppCheckKey],
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),
@@ -19,9 +32,7 @@ export default defineConfig(() => {
             if (
               id.includes('/@firebase/firestore') ||
               id.includes('/firebase/firestore') ||
-              id.includes('/@firebase/webchannel-wrapper') ||
-              id.includes('/@firebase/app-check') ||
-              id.includes('/firebase/app-check')
+              id.includes('/@firebase/webchannel-wrapper')
             ) {
               return 'firebase-firestore';
             }

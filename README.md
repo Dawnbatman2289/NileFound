@@ -75,6 +75,14 @@ Deploy rules, composite indexes, and Hosting headers (`firebase.json` + `.fireba
 firebase deploy --only firestore:rules,firestore:indexes,hosting
 ```
 
+### Firebase App Check setup
+
+1. Create a **reCAPTCHA v3** site key in Google Cloud / reCAPTCHA Admin for your localhost and production domains.
+2. In the Firebase Console, open **App Check**, register your web app with that reCAPTCHA v3 site key, and copy the site key.
+3. Add `VITE_FIREBASE_APPCHECK_SITE_KEY="<site-key>"` to your local `.env.local` and your production build environment. Production builds warn if this variable is missing.
+4. For local development only, add `VITE_FIREBASE_APPCHECK_DEBUG_TOKEN=true` to your untracked `.env.local`, load the app, copy the printed debug token from the browser console, and add it under **App Check → Apps → Manage debug tokens**. Never commit a debug token; the debug-token path is stripped from production builds.
+5. Watch the App Check request metrics for verified traffic across Authentication, Firestore, and Cloud Storage before switching each service to **Enforce**.
+
 ## Project structure
 
 - `src/components/` UI and workflows
