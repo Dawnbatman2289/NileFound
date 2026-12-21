@@ -21,8 +21,10 @@ import {
   assertFirestoreReady, mapDocToCampusItem, withOfflineRetry,
 } from './helpers.ts';
 import { fetchUserRole } from './roles.ts';
-import { isValidStorageImageUrl } from '../../utils/imageCompressor.ts';
+import { encodePhotoForFirestoreFallback, isValidStorageImageUrl } from '../../utils/imageCompressor.ts';
 import { planItemDeleteBatches } from '../../utils/claimDecision.ts';
+
+let storageUnavailableForSession = false;
 
 export function subscribeToRealtimeItems(
   pageLimit: number,
@@ -140,19 +142,49 @@ export async function saveItemToFirestore(item: CampusItem, user?: User | null):
     isDeskFound && !isPrivilegedOfficer ? 'awaiting_dropoff' : 'confirmed';
 
   const itemRef = doc(collection(db, ITEMS));
-  const uploaded =
-    !isStudentId && (item.photoFile || item.thumbFile)
-      ? await (await import('../storage/itemPhotos.ts')).uploadItemPhotosToStorage({
+  let uploaded: {
+    imageUrl?: string;
+    thumbUrl?: string;
+    mediaDataUrl?: string;
+    uploadedPaths: string[];
+  } = {
+    imageUrl: !isStudentId && isValidStorageImageUrl(item.imageUrl) ? item.imageUrl : undefined,
+    thumbUrl: !isStudentId && isValidStorageImageUrl(item.thumbUrl) ? item.thumbUrl : undefined,
+    uploadedPaths: [],
+  };
+
+  if (!isStudentId && (item.photoFile || item.thumbFile)) {
+    const saveFallback = async () => {
+      const fallback = await encodePhotoForFirestoreFallback(item.photoFile, item.thumbFile);
+      return {
+        imageUrl: undefined,
+        thumbUrl: fallback.thumbUrl,
+        mediaDataUrl: fallback.mediaDataUrl,
+        uploadedPaths: [] as string[],
+      };
+    };
+
+    if (storageUnavailableForSession) {
+      uploaded = await saveFallback();
+    } else {
+      const storageMod = await import('../storage/itemPhotos.ts');
+      try {
+        uploaded = await storageMod.uploadItemPhotosToStorage({
           itemId: itemRef.id,
           authorId: uid,
           photoFile: item.photoFile,
           thumbFile: item.thumbFile,
-        })
-      : {
-          imageUrl: !isStudentId && isValidStorageImageUrl(item.imageUrl) ? item.imageUrl : undefined,
-          thumbUrl: !isStudentId && isValidStorageImageUrl(item.thumbUrl) ? item.thumbUrl : undefined,
-          uploadedPaths: [] as string[],
-        };
+        });
+      } catch (uploadError: unknown) {
+        if (!storageMod.isStorageUnavailableError(uploadError)) {
+          throw uploadError;
+        }
+        storageUnavailableForSession = true;
+        console.warn('[NileFound] Cloud Storage unavailable; saving compressed photo in Firestore:', uploadError);
+        uploaded = await saveFallback();
+      }
+    }
+  }
 
   const payload: Record<string, unknown> = {
     title: item.title.trim().slice(0, 100),
@@ -184,6 +216,14 @@ export async function saveItemToFirestore(item: CampusItem, user?: User | null):
       authorEmail: email.slice(0, 100),
       createdAt: serverTimestamp(),
     });
+    if (!isStudentId && uploaded.mediaDataUrl) {
+      batch.set(doc(db, ITEMS, itemRef.id, 'media', 'full'), {
+        itemId: itemRef.id,
+        authorId: uid,
+        dataUrl: uploaded.mediaDataUrl,
+        createdAt: serverTimestamp(),
+      });
+    }
     if (item.verificationAnswer && item.type === 'found') {
       batch.set(doc(db, ITEMS, itemRef.id, 'secrets', 'verification'), {
         itemId: itemRef.id,

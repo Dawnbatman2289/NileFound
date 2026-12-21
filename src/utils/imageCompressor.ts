@@ -260,3 +260,72 @@ export async function compressImageFile(
     decoded.release();
   }
 }
+
+export function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string' && isValidImageDataUrl(reader.result)) {
+        resolve(reader.result);
+      } else {
+        reject(new Error('Could not encode photo for saving. Try a smaller image.'));
+      }
+    };
+    reader.onerror = () => reject(new Error('Could not read photo data. Try selecting it again.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function encodeDataUrlWithinLimit(
+  file: File,
+  maxChars: number,
+  attempts: Array<{ maxDim: number; quality: number }>
+): Promise<string> {
+  const direct = await blobToDataUrl(file);
+  if (direct.length <= maxChars) {
+    return direct;
+  }
+
+  const decoded = await decodeImageOnce(file);
+  try {
+    let last = direct;
+    for (const attempt of attempts) {
+      const { width, height } = calculateScaledDimensions(decoded.width, decoded.height, attempt.maxDim);
+      const blob = await renderCanvasToJpegBlob(decoded.source, width, height, attempt.quality);
+      last = await blobToDataUrl(blob);
+      if (last.length <= maxChars) {
+        return last;
+      }
+      await yieldToMainThread();
+    }
+    throw new Error('Photo too large to save right now. Try a smaller one or post without a photo.');
+  } finally {
+    decoded.release();
+  }
+}
+
+export async function encodePhotoForFirestoreFallback(
+  photoFile?: File,
+  thumbFile?: File
+): Promise<{ thumbUrl?: string; mediaDataUrl?: string }> {
+  const mediaDataUrl = photoFile
+    ? await encodeDataUrlWithinLimit(photoFile, MAX_FIRESTORE_DATA_URL_CHARS, [
+        { maxDim: 800, quality: 0.56 },
+        { maxDim: 640, quality: 0.48 },
+        { maxDim: 480, quality: 0.42 },
+        { maxDim: 360, quality: 0.36 },
+      ])
+    : undefined;
+
+  const thumbSource = thumbFile || photoFile;
+  const thumbUrl = thumbSource
+    ? await encodeDataUrlWithinLimit(thumbSource, MAX_THUMB_DATA_URL_CHARS, [
+        { maxDim: 140, quality: 0.45 },
+        { maxDim: 112, quality: 0.38 },
+        { maxDim: 88, quality: 0.32 },
+        { maxDim: 64, quality: 0.28 },
+      ])
+    : undefined;
+
+  return { thumbUrl, mediaDataUrl };
+}

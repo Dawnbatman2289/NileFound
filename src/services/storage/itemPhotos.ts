@@ -22,6 +22,28 @@ function isObjectNotFoundError(error: unknown): boolean {
   return code === 'storage/object-not-found';
 }
 
+const STORAGE_UNAVAILABLE_CODES = new Set([
+  'storage/unknown',
+  'storage/bucket-not-found',
+  'storage/project-not-found',
+  'storage/retry-limit-exceeded',
+]);
+
+export function isStorageUnavailableError(error: unknown): boolean {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code || '')
+      : '';
+  if (STORAGE_UNAVAILABLE_CODES.has(code)) return true;
+  const msg = error instanceof Error ? error.message : String(error ?? '');
+  return (
+    msg.includes('storage/unknown') ||
+    msg.includes('storage/bucket-not-found') ||
+    msg.includes('storage/project-not-found') ||
+    msg.includes('storage/retry-limit-exceeded')
+  );
+}
+
 export async function uploadItemPhotosToStorage(params: {
   itemId: string;
   authorId: string;
@@ -68,11 +90,19 @@ export async function uploadItemPhotosToStorage(params: {
     if (uploadedPaths.length > 0) {
       await cleanupStoragePaths(uploadedPaths);
     }
-    throw new Error(
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code || '')
+        : '';
+    const wrapped = new Error(
       error instanceof Error && error.message
         ? `Could not upload item photo: ${error.message}`
         : 'Could not upload item photo to campus storage. Check your connection and try again.'
-    );
+    ) as Error & { code?: string };
+    if (code) {
+      wrapped.code = code;
+    }
+    throw wrapped;
   }
 }
 

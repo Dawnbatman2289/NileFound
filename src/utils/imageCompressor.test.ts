@@ -7,9 +7,12 @@ import {
   isValidImageDataUrl,
   isValidStorageImageUrl,
   MAX_CANVAS_BOUND,
+  MAX_FIRESTORE_DATA_URL_CHARS,
   MAX_STORAGE_PHOTO_BYTES,
   MAX_STORAGE_THUMB_BYTES,
+  MAX_THUMB_DATA_URL_CHARS,
 } from './imageCompressor.ts';
+import { isStorageUnavailableError } from '../services/storage/itemPhotos.ts';
 
 test('imageCompressor validates allowed image formats and size bounds', () => {
   assert.equal(isSupportedImageFile({ type: 'image/jpeg', size: 1024 }), true);
@@ -77,4 +80,14 @@ test('Storage URL references keep Firestore feed item documents lightweight', ()
     twentyFiveItemsBytes < 25 * 1024,
     `Expected 25 Storage-backed photo items feed payload to be under 25 KB, got ${twentyFiveItemsBytes} bytes`
   );
+});
+
+test('Firestore fallback bounds stay within firestore.rules and detects unavailable Storage errors', () => {
+  assert.ok(MAX_THUMB_DATA_URL_CHARS <= 4200);
+  assert.ok(MAX_FIRESTORE_DATA_URL_CHARS <= 140000);
+  assert.equal(isStorageUnavailableError({ code: 'storage/unknown' }), true);
+  assert.equal(isStorageUnavailableError(new Error('Firebase Storage: An unknown error occurred (storage/unknown)')), true);
+  assert.equal(isStorageUnavailableError({ code: 'storage/bucket-not-found' }), true);
+  assert.equal(isStorageUnavailableError({ code: 'storage/unauthorized' }), false);
+  assert.equal(isStorageUnavailableError({ code: 'storage/canceled' }), false);
 });
