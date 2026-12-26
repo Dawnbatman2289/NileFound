@@ -13,6 +13,11 @@ export const RELEASE_SEEN_KEY = 'nilefound_seen_release_v1';
 /** Bump this string whenever you add a new entry to RELEASE_NOTES. */
 export const CURRENT_RELEASE_VERSION = '2026.12.1';
 
+/** Set VITE_FEEDBACK_URL in .env to point to a Google Form; falls back to GitHub Issues. */
+export const PILOT_FEEDBACK_URL =
+  (import.meta.env?.VITE_FEEDBACK_URL as string | undefined)?.trim() ||
+  'https://github.com/Dawnbatman2289/NileFound/issues/new?title=%5BPilot+Feedback%5D+';
+
 export interface OnboardingStep {
   step: number;
   title: string;

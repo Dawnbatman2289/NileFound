@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NileFound — Printable Campus QR Poster (A4)</title>
+    <style>
+      @page {
+        size: A4 portrait;
+        margin: 12mm;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 24px;
+        background: #ede6da;
+        color: #1f1b16;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 16px;
+      }
+      .print-bar {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+      }
+      .print-btn {
+        background: #0f6e6e;
+        color: #ffffff;
+        border: none;
+        padding: 10px 20px;
+        border-radius: 10px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .poster {
+        width: 210mm;
+        min-height: 273mm;
+        background: #faf6ef;
+        border: 2px solid #c4bbaf;
+        border-radius: 18px;
+        padding: 18mm 16mm;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        box-shadow: 0 12px 32px rgba(31, 27, 22, 0.1);
+      }
+      .top-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        background: #e7f3f3;
+        color: #0f6e6e;
+        border: 1.5px solid rgba(15, 110, 110, 0.3);
+        padding: 6px 14px;
+        border-radius: 999px;
+        font-weight: 700;
+        font-size: 13px;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+      h1 {
+        font-family: Georgia, 'Times New Roman', serif;
+        font-size: 46px;
+        line-height: 1.08;
+        margin: 18px 0 10px;
+        letter-spacing: -0.02em;
+      }
+      .subtitle {
+        font-size: 19px;
+        line-height: 1.45;
+        color: #4a443c;
+        margin: 0;
+        max-width: 92%;
+      }
+      .qr-card {
+        margin: 24px auto;
+        background: #ffffff;
+        border: 2px solid #0f6e6e;
+        border-radius: 20px;
+        padding: 22px 28px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        width: 100%;
+        max-width: 390px;
+      }
+      .qr-box {
+        width: 250px;
+        height: 250px;
+      }
+      .qr-box svg {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      .url-pill {
+        margin-top: 14px;
+        background: #0f6e6e;
+        color: #ffffff;
+        font-weight: 700;
+        font-size: 20px;
+        padding: 8px 20px;
+        border-radius: 10px;
+        letter-spacing: 0.01em;
+      }
+      .scan-hint {
+        margin: 10px 0 0;
+        font-size: 14px;
+        color: #5c554c;
+        font-weight: 500;
+      }
+      .steps {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 12px;
+        margin-top: 8px;
+      }
+      .step {
+        background: #ffffff;
+        border: 1.5px solid #c4bbaf;
+        border-radius: 14px;
+        padding: 14px;
+      }
+      .step-num {
+        display: inline-flex;
+        width: 26px;
+        height: 26px;
+        border-radius: 999px;
+        background: #e7f3f3;
+        color: #0f6e6e;
+        font-weight: 800;
+        font-size: 13px;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 8px;
+      }
+      .step h2 {
+        font-family: Georgia, serif;
+        font-size: 16px;
+        margin: 0 0 6px;
+      }
+      .step p {
+        font-size: 13px;
+        line-height: 1.4;
+        color: #4a443c;
+        margin: 0;
+      }
+      .footer {
+        margin-top: 20px;
+        padding-top: 14px;
+        border-top: 1.5px dashed #c4bbaf;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 13px;
+        color: #5c554c;
+      }
+      .privacy-tag {
+        font-weight: 700;
+        color: #0f6e6e;
+      }
+      @media print {
+        body {
+          background: #ffffff;
+          padding: 0;
+        }
+        .print-bar {
+          display: none;
+        }
+        .poster {
+          width: 100%;
+          min-height: 270mm;
+          border: 1.5px solid #c4bbaf;
+          box-shadow: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="print-bar">
+      <button class="print-btn" type="button" onclick="window.print()">Print / Save as PDF (A4)</button>
+    </div>
+
+    <main class="poster">
+      <header>
+        <div class="top-badge">Nile University of Nigeria • Campus Notice Board</div>
+        <h1>Lost or Found Something on Campus?</h1>
+        <p class="subtitle">
+          Don't let missing phones, calculators, keys, chargers, or ID cards get buried in WhatsApp groups.
+          Check or post on <strong>NileFound</strong> in 30 seconds.
+        </p>
+      </header>
+
+      <section class="qr-card" aria-label="Scan QR code to open NileFound">
+        <div class="qr-box">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 37 37" shape-rendering="crispEdges"><path fill="#FFFFFF" d="M0 0h37v37H0z"/><path stroke="#1F1B16" d="M2 2.5h7m4 0h1m4 0h2m1 0h4m1 0h1m1 0h7M2 3.5h1m5 0h1m4 0h1m1 0h6m1 0h1m1 0h1m1 0h1m1 0h1m5 0h1M2 4.5h1m1 0h3m1 0h1m1 0h1m1 0h3m1 0h2m3 0h1m1 0h1m1 0h2m1 0h1m1 0h3m1 0h1M2 5.5h1m1 0h3m1 0h1m1 0h1m1 0h1m1 0h1m1 0h4m3 0h1m1 0h2m1 0h1m1 0h3m1 0h1M2 6.5h1m1 0h3m1 0h1m2 0h5m2 0h1m3 0h2m1 0h1m2 0h1m1 0h3m1 0h1M2 7.5h1m5 0h1m6 0h2m1 0h1m1 0h3m3 0h1m1 0h1m5 0h1M2 8.5h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7M11 9.5h1m4 0h1m1 0h1m3 0h1m1 0h2M5 10.5h2m1 0h2m3 0h3m6 0h1m2 0h1m5 0h2M2 11.5h2m1 0h3m2 0h1m2 0h1m3 0h1m1 0h1m1 0h2m1 0h2m1 0h1m1 0h3M2 12.5h2m1 0h2m1 0h1m1 0h1m1 0h2m1 0h1m1 0h4m1 0h2m1 0h5m1 0h1m1 0h2M2 13.5h5m5 0h1m1 0h5m1 0h2m3 0h1m1 0h1m1 0h2m1 0h1m1 0h1M2 14.5h2m3 0h2m2 0h2m7 0h1m2 0h3m2 0h1m1 0h2M2 15.5h1m1 0h1m4 0h3m3 0h1m2 0h1m1 0h6m1 0h1m3 0h1m1 0h1M2 16.5h1m2 0h1m1 0h3m2 0h2m1 0h4m1 0h1m1 0h1m5 0h1m1 0h2M2 17.5h2m1 0h1m1 0h1m1 0h3m5 0h4m1 0h1m2 0h1m4 0h1m1 0h2M2 18.5h1m5 0h5m1 0h1m2 0h1m3 0h1m5 0h6M3 19.5h1m1 0h2m2 0h4m1 0h1m1 0h1m1 0h3m1 0h3m1 0h3m1 0h2m2 0h1M3 20.5h2m3 0h2m2 0h1m3 0h2m1 0h2m4 0h1m4 0h3m1 0h1M2 21.5h1m1 0h1m1 0h1m2 0h2m1 0h1m1 0h1m3 0h1m1 0h3m2 0h3m2 0h3m1 0h1M2 22.5h1m1 0h1m1 0h1m1 0h4m2 0h1m2 0h1m2 0h1m1 0h1m5 0h2m1 0h1m1 0h2M2 23.5h2m1 0h1m3 0h1m1 0h4m2 0h1m1 0h4m1 0h1m1 0h1m1 0h3M2 24.5h1m1 0h1m2 0h3m2 0h3m1 0h2m4 0h4m2 0h2m2 0h1m1 0h1M2 25.5h1m1 0h1m1 0h1m2 0h2m3 0h1m1 0h1m1 0h1m2 0h1m2 0h3m2 0h1m2 0h1M2 26.5h3m2 0h2m1 0h1m1 0h1m4 0h1m2 0h1m1 0h1m2 0h7m2 0h1M10 27.5h1m4 0h1m1 0h5m1 0h1m1 0h2m3 0h1m1 0h2M2 28.5h7m1 0h2m3 0h1m1 0h2m1 0h3m2 0h2m1 0h1m1 0h3M2 29.5h1m5 0h1m2 0h1m2 0h1m1 0h1m1 0h1m1 0h7m3 0h4M2 30.5h1m1 0h3m1 0h1m1 0h1m4 0h1m4 0h12m1 0h1M2 31.5h1m1 0h3m1 0h1m1 0h2m1 0h2m3 0h2m2 0h3m2 0h1m1 0h1m3 0h1M2 32.5h1m1 0h3m1 0h1m3 0h3m1 0h1m1 0h2m5 0h2m3 0h2m1 0h2M2 33.5h1m5 0h1m2 0h1m2 0h4m1 0h2m1 0h1m1 0h1m3 0h1m2 0h1m1 0h2M2 34.5h7m2 0h2m1 0h4m3 0h2m2 0h4m1 0h1m1 0h1"/></svg>
+        </div>
+        <div class="url-pill">nilefound.ai.studio</div>
+        <p class="scan-hint">Scan with your phone camera • Sign in with @nileuniversity.edu.ng</p>
+      </section>
+
+      <section class="steps" aria-label="How NileFound works">
+        <div class="step">
+          <div class="step-num">1</div>
+          <h2>Post in 30s</h2>
+          <p>Report lost or found items with up to 3 photos and exact campus building.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">2</div>
+          <h2>Verify Ownership</h2>
+          <p>Secret verification questions make sure items go back to their real owner.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">3</div>
+          <h2>Safe Handover</h2>
+          <p>Coordinate privately in handover chat or collect at Main Gate Security / Student Affairs.</p>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <span class="privacy-tag">Verified @nileuniversity.edu.ng Only • No Public Phone Numbers</span>
+        <span>Built for Nile University, Abuja</span>
+      </footer>
+    </main>
+  </body>
+</html>

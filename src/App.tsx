@@ -11,6 +11,7 @@ import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { AppProvider, useAppContext } from './providers/AppContext.tsx';
 import { AppStatusBanners, AppRoutes } from './routes/AppRoutes.tsx';
 import { AppModals } from './routes/AppModals.tsx';
+import { PILOT_FEEDBACK_URL } from './config/whatsNew.ts';
 
 const AppShell: React.FC = () => {
   const {
@@ -78,6 +79,15 @@ const AppShell: React.FC = () => {
             >
               Built with privacy in mind
             </button>
+            <span aria-hidden="true">•</span>
+            <a
+              href={PILOT_FEEDBACK_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#0F6E6E] dark:text-[#199595] hover:underline font-medium inline-flex items-center min-h-[44px]"
+            >
+              Send Feedback
+            </a>
             <span aria-hidden="true">•</span>
             <span>Student notice board</span>
           </div>
