@@ -28,10 +28,14 @@ test('image URL validators accept Storage HTTPS URLs, blob previews, and valid l
     isValidStorageImageUrl('https://firebasestorage.googleapis.com/v0/b/kempt-coyote-nc70r.firebasestorage.app/o/items%2F1%2Fphoto.jpg?alt=media'),
     true
   );
+  assert.equal(isValidStorageImageUrl('https://firebasestorage.googleapis.com/v0/b/attacker-bucket.appspot.com/o/x.jpg'), false);
+  assert.equal(isValidStorageImageUrl('https://storage.googleapis.com/attacker-bucket/tracker.png'), false);
+  assert.equal(isValidStorageImageUrl('https://evil.example.com/photo.jpg'), false);
   assert.equal(isValidStorageImageUrl('http://insecure.example.com/photo.jpg'), false);
   assert.equal(isValidStorageImageUrl('data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/'), false);
 
   assert.equal(isValidDisplayImageUrl('blob:https://nilefound.example.com/1234-5678'), true);
+  assert.equal(isValidDisplayImageUrl('https://evil.example.com/pixel.png'), false);
   assert.equal(isValidDisplayImageUrl('javascript:alert(1)'), false);
 
   assert.equal(isValidImageDataUrl('data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/'), true);

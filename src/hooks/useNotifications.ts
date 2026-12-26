@@ -25,10 +25,24 @@ interface UseNotificationsOptions {
 const DEMO_NOTIFS_KEY = 'nilefound_demo_notifs_v1';
 
 export function createNotificationDocId(
-  payload: Pick<CampusNotification, 'type' | 'claimId' | 'recipientUid'>
+  payload: Pick<CampusNotification, 'type' | 'claimId' | 'itemId' | 'sourceItemId' | 'recipientUid'>
 ): string {
   if (payload.type === 'chat_message' && payload.claimId) {
     return `chat_${payload.claimId}_${payload.recipientUid}`;
+  }
+  if (payload.type === 'match_alert' && payload.sourceItemId && payload.itemId) {
+    return `match_${payload.sourceItemId}_${payload.itemId}`;
+  }
+  if (
+    (payload.type === 'claim_received' ||
+      payload.type === 'claim_approved' ||
+      payload.type === 'claim_rejected') &&
+    payload.claimId
+  ) {
+    return `${payload.type}_${payload.claimId}`;
+  }
+  if ((payload.type === 'item_returned' || payload.type === 'custody_confirmed') && payload.itemId) {
+    return `${payload.type}_${payload.itemId}`;
   }
   return `notif_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }

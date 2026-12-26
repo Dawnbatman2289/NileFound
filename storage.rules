@@ -33,14 +33,25 @@ service firebase.storage {
         && request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp'];
     }
 
-    match /items/{itemId}/{fileName} {
+    match /items/{authorId}/{itemId}/{fileName} {
       allow read: if isVerifiedMember();
-      allow create, update: if isVerifiedMember()
+      allow create: if isVerifiedMember()
+        && authorId == request.auth.uid
+        && resource == null
         && itemId.matches('^[a-zA-Z0-9_-]{1,128}$')
         && fileName in ['photo.jpg', 'thumb.jpg']
         && isValidPhotoUpload()
         && request.resource.metadata != null
         && request.resource.metadata.authorId == request.auth.uid;
+      allow update: if false;
+      allow delete: if isVerifiedMember()
+        && (isMasterAdmin() || authorId == request.auth.uid);
+    }
+
+    // Legacy photo path retained as read/delete-only for previously uploaded items
+    match /items/{itemId}/{fileName} {
+      allow read: if isVerifiedMember();
+      allow create, update: if false;
       allow delete: if isVerifiedMember()
         && (isMasterAdmin() || (resource != null && resource.metadata != null && resource.metadata.authorId == request.auth.uid));
     }

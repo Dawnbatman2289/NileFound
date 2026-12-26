@@ -58,7 +58,7 @@ export async function uploadItemPhotosToStorage(params: {
   const storage = getStorage(app);
   const metadata = {
     contentType: 'image/jpeg',
-    cacheControl: 'public, max-age=31536000',
+    cacheControl: 'private, max-age=3600',
     customMetadata: { authorId },
   };
   const uploadedPaths: string[] = [];
@@ -68,7 +68,7 @@ export async function uploadItemPhotosToStorage(params: {
     let thumbUrl: string | undefined;
 
     if (photoFile) {
-      const photoPath = `items/${itemId}/photo.jpg`;
+      const photoPath = `items/${authorId}/${itemId}/photo.jpg`;
       const photoRef = ref(storage, photoPath);
       await uploadBytes(photoRef, photoFile, metadata);
       uploadedPaths.push(photoPath);
@@ -76,7 +76,7 @@ export async function uploadItemPhotosToStorage(params: {
     }
 
     if (thumbFile) {
-      const thumbPath = `items/${itemId}/thumb.jpg`;
+      const thumbPath = `items/${authorId}/${itemId}/thumb.jpg`;
       const thumbRef = ref(storage, thumbPath);
       await uploadBytes(thumbRef, thumbFile, metadata);
       uploadedPaths.push(thumbPath);
@@ -122,6 +122,11 @@ export async function cleanupStoragePaths(paths: string[]): Promise<void> {
   );
 }
 
-export async function deleteItemPhotosFromStorage(itemId: string): Promise<void> {
-  await cleanupStoragePaths([`items/${itemId}/photo.jpg`, `items/${itemId}/thumb.jpg`]);
+export async function deleteItemPhotosFromStorage(itemId: string, authorId?: string): Promise<void> {
+  const paths = [
+    ...(authorId ? [`items/${authorId}/${itemId}/photo.jpg`, `items/${authorId}/${itemId}/thumb.jpg`] : []),
+    `items/${itemId}/photo.jpg`,
+    `items/${itemId}/thumb.jpg`,
+  ];
+  await cleanupStoragePaths(paths);
 }

@@ -51,7 +51,10 @@ service cloud.firestore {
     function isValidStorageHttpsUrl(url) {
       return url is string
         && url.size() <= 2048
-        && url.matches('^https://(firebasestorage|storage)\\.googleapis\\.com/[^\\s]+$');
+        && (
+          url.matches('^https://firebasestorage\\.googleapis\\.com/v0/b/kempt-coyote-nc70r\\.(firebasestorage\\.app|appspot\\.com)/o/[^\\s]+$')
+          || url.matches('^https://storage\\.googleapis\\.com/kempt-coyote-nc70r\\.(firebasestorage\\.app|appspot\\.com)/[^\\s]+$')
+        );
     }
 
     function isValidThumbUrl(url) {
@@ -148,7 +151,7 @@ service cloud.firestore {
       return data.keys().hasAll(['itemId', 'authorId', 'expectedAnswer', 'createdAt'])
         && data.keys().hasOnly(['itemId', 'authorId', 'expectedAnswer', 'createdAt'])
         && data.itemId is string && data.itemId == itemId
-        && data.authorId is string && data.authorId == request.auth.uid
+        && data.authorId is string && data.authorId.size() <= 128
         && data.expectedAnswer is string && data.expectedAnswer.size() >= 1 && data.expectedAnswer.size() <= 500
         && data.createdAt is timestamp;
     }
@@ -183,7 +186,7 @@ service cloud.firestore {
       return data.keys().hasAll(['itemId', 'authorId', 'authorName', 'authorEmail', 'createdAt'])
         && data.keys().hasOnly(['itemId', 'authorId', 'authorName', 'authorEmail', 'createdAt'])
         && data.itemId is string && data.itemId == itemId
-        && data.authorId is string && data.authorId == request.auth.uid
+        && data.authorId is string && data.authorId.size() <= 128
         && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 100
         && data.authorEmail is string && data.authorEmail.size() >= 3 && data.authorEmail.size() <= 100
         && data.createdAt is timestamp;
@@ -313,11 +316,13 @@ service cloud.firestore {
         );
         allow create: if isValidId(secretId) && secretId == 'verification' && isVerifiedUser()
           && isValidItemSecret(incoming(), itemId)
+          && incoming().authorId == request.auth.uid
           && incoming().createdAt == request.time
           && existsAfter(/databases/$(database)/documents/items/$(itemId))
           && getAfter(/databases/$(database)/documents/items/$(itemId)).data.authorId == request.auth.uid;
         allow update: if isValidId(secretId) && secretId == 'verification' && isVerifiedUser()
           && isValidItemSecret(incoming(), itemId)
+          && incoming().authorId == existing().authorId
           && incoming().createdAt == existing().createdAt
           && (isAdmin() || resource.data.authorId == request.auth.uid);
         allow delete: if isValidId(secretId) && secretId == 'verification' && (
@@ -339,6 +344,7 @@ service cloud.firestore {
         allow list: if isStaffOrAdmin() && request.query.limit <= 50;
         allow create: if isValidId(docId) && docId == 'details' && isVerifiedUser()
           && isValidPrivateDetails(incoming(), itemId)
+          && incoming().authorId == request.auth.uid
           && hasTokenEmail()
           && (incoming().authorEmail == request.auth.token.email || incoming().authorEmail == request.auth.token.email.lower())
           && incoming().createdAt == request.time
@@ -346,6 +352,8 @@ service cloud.firestore {
           && getAfter(/databases/$(database)/documents/items/$(itemId)).data.authorId == request.auth.uid;
         allow update: if isValidId(docId) && docId == 'details' && isVerifiedUser()
           && isValidPrivateDetails(incoming(), itemId)
+          && incoming().authorId == existing().authorId
+          && incoming().authorEmail == existing().authorEmail
           && incoming().createdAt == existing().createdAt
           && (isAdmin() || resource.data.authorId == request.auth.uid);
         allow delete: if isValidId(docId) && docId == 'details' && (
@@ -472,7 +480,10 @@ service cloud.firestore {
             )
             && (
               isAdmin()
-              || resource.data.finderId == request.auth.uid
+              || (
+                resource.data.finderId == request.auth.uid
+                && get(/databases/$(database)/documents/items/$(existing().itemId)).data.holdingLocation == 'finder_holding'
+              )
               || (
                 isSecurity()
                 && get(/databases/$(database)/documents/items/$(existing().itemId)).data.holdingLocation != 'finder_holding'
@@ -664,12 +675,14 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/claims/$(data.claimId)).data.claimantId == request.auth.uid
           && get(/databases/$(database)/documents/claims/$(data.claimId)).data.finderId == data.recipientUid
           && get(/databases/$(database)/documents/claims/$(data.claimId)).data.itemId == data.itemId
+          && get(/databases/$(database)/documents/claims/$(data.claimId)).data.status == 'pending'
         )
         || (
           data.type == 'item_returned'
           && 'itemId' in data
           && exists(/databases/$(database)/documents/items/$(data.itemId))
           && get(/databases/$(database)/documents/items/$(data.itemId)).data.authorId == data.recipientUid
+          && get(/databases/$(database)/documents/items/$(data.itemId)).data.status == 'returned'
           && (
             isStaffOrAdmin()
             || get(/databases/$(database)/documents/items/$(data.itemId)).data.authorId == request.auth.uid
@@ -692,8 +705,10 @@ service cloud.firestore {
             isStaffOrAdmin()
             || (
               'sourceItemId' in data
+              && data.sourceItemId != data.itemId
               && exists(/databases/$(database)/documents/items/$(data.sourceItemId))
               && get(/databases/$(database)/documents/items/$(data.sourceItemId)).data.authorId == request.auth.uid
+              && get(/databases/$(database)/documents/items/$(data.sourceItemId)).data.type != get(/databases/$(database)/documents/items/$(data.itemId)).data.type
             )
           )
         )
@@ -702,6 +717,10 @@ service cloud.firestore {
           && 'claimId' in data
           && exists(/databases/$(database)/documents/claims/$(data.claimId))
           && get(/databases/$(database)/documents/claims/$(data.claimId)).data.claimantId == data.recipientUid
+          && (
+            (data.type == 'claim_approved' && get(/databases/$(database)/documents/claims/$(data.claimId)).data.status == 'approved')
+            || (data.type == 'claim_rejected' && get(/databases/$(database)/documents/claims/$(data.claimId)).data.status == 'rejected')
+          )
           && (
             isStaffOrAdmin()
             || get(/databases/$(database)/documents/claims/$(data.claimId)).data.finderId == request.auth.uid
@@ -737,9 +756,14 @@ service cloud.firestore {
         );
     }
 
-    function isChatNotifId(notificationId, data) {
-      return data.type != 'chat_message'
-        || ('claimId' in data && notificationId == 'chat_' + data.claimId + '_' + data.recipientUid);
+    function isValidNotificationId(notificationId, data) {
+      return (data.type == 'chat_message' && 'claimId' in data && notificationId == 'chat_' + data.claimId + '_' + data.recipientUid)
+        || (data.type == 'match_alert' && (!('sourceItemId' in data) || ('itemId' in data && notificationId == 'match_' + data.sourceItemId + '_' + data.itemId)))
+        || (data.type == 'claim_received' && 'claimId' in data && notificationId == 'claim_received_' + data.claimId)
+        || (data.type == 'claim_approved' && 'claimId' in data && notificationId == 'claim_approved_' + data.claimId)
+        || (data.type == 'claim_rejected' && 'claimId' in data && notificationId == 'claim_rejected_' + data.claimId)
+        || (data.type == 'item_returned' && 'itemId' in data && notificationId == 'item_returned_' + data.itemId)
+        || (data.type == 'custody_confirmed' && 'itemId' in data && notificationId == 'custody_confirmed_' + data.itemId);
     }
 
     match /notifications/{notificationId} {
@@ -753,7 +777,7 @@ service cloud.firestore {
       );
       allow create: if isValidId(notificationId) && isVerifiedUser()
         && isValidNotification(incoming())
-        && isChatNotifId(notificationId, incoming())
+        && isValidNotificationId(notificationId, incoming())
         && canCreateNotification(incoming());
       allow update: if isValidId(notificationId) && isVerifiedUser() && (
         (
@@ -762,11 +786,11 @@ service cloud.firestore {
           && incoming().read is bool
         )
         || (
-          existing().type == 'chat_message'
-          && incoming().type == 'chat_message'
+          existing().type in ['chat_message', 'claim_received', 'claim_rejected']
+          && existing().type == incoming().type
           && incoming().recipientUid == existing().recipientUid
           && incoming().claimId == existing().claimId
-          && isChatNotifId(notificationId, incoming())
+          && isValidNotificationId(notificationId, incoming())
           && isValidNotification(incoming())
           && canCreateNotification(incoming())
         )

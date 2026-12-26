@@ -384,7 +384,7 @@ async function fetchAllPaginatedDocs(baseQuery: Query<DocumentData>): Promise<Qu
 
 export interface DeleteItemOptions {
   isAdmin?: boolean;
-  item?: Pick<CampusItem, 'type' | 'category' | 'imageUrl' | 'thumbUrl'>;
+  item?: Pick<CampusItem, 'type' | 'category' | 'imageUrl' | 'thumbUrl'> & { authorId?: string };
 }
 
 export async function deleteItemFromFirestore(itemId: string, options?: DeleteItemOptions): Promise<void> {
@@ -407,6 +407,7 @@ export async function deleteItemFromFirestore(itemId: string, options?: DeleteIt
           category: d.category,
           imageUrl: d.imageUrl,
           thumbUrl: d.thumbUrl,
+          authorId: typeof d.authorId === 'string' ? d.authorId : undefined,
         };
       }
     }
@@ -478,7 +479,7 @@ export async function deleteItemFromFirestore(itemId: string, options?: DeleteIt
         (isValidStorageImageUrl(itemMeta.imageUrl) || isValidStorageImageUrl(itemMeta.thumbUrl)));
     if (hasStoragePhotos) {
       const { deleteItemPhotosFromStorage } = await import('../storage/itemPhotos.ts');
-      await deleteItemPhotosFromStorage(itemId);
+      await deleteItemPhotosFromStorage(itemId, itemMeta?.authorId || (!isAdminUser ? uid : undefined));
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `${ITEMS}/${itemId}`);
