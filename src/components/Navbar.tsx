@@ -8,7 +8,7 @@
 
 import React, { useState, useRef, useCallback } from 'react';
 import {
-  WifiOff, Zap, Search, Plus, KeyRound, User as UserIcon, Bell, Sun, Moon, LogOut, ClipboardList,
+  WifiOff, Zap, Search, Plus, KeyRound, User as UserIcon, Bell, Sun, Moon, LogOut, ClipboardList, HelpCircle,
 } from 'lucide-react';
 import { User, CampusNotification } from '../types/index.ts';
 import { NotificationDropdown } from './NotificationDropdown.tsx';
@@ -34,6 +34,8 @@ interface NavbarProps {
   isDarkMode?: boolean;
   onToggleDarkMode?: () => void;
   onLogout?: () => void;
+  onOpenGuide?: () => void;
+  hasUnseenWhatsNew?: boolean;
 }
 
 const NavbarNotifications: React.FC<{
@@ -143,7 +145,7 @@ const NavbarAccountMenu: React.FC<{
 export const Navbar: React.FC<NavbarProps> = ({
   activeTab, setActiveTab, isOnline, lowDataMode, setLowDataMode, onOpenReportModal, savedDraftCount,
   currentUser, pendingClaimsCount, notifications = [], onMarkAllAsRead = () => {}, onMarkAsRead = () => {},
-  onSelectNotificationItem, isDarkMode = false, onToggleDarkMode, onLogout,
+  onSelectNotificationItem, isDarkMode = false, onToggleDarkMode, onLogout, onOpenGuide, hasUnseenWhatsNew = false,
 }) => {
   const isAdmin = Boolean(currentUser?.role === 'admin' || currentUser?.isAdmin);
   const isSecurity = currentUser?.role === 'security';
@@ -168,6 +170,21 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         <div className="flex items-center gap-1 sm:gap-2.5 min-w-0 max-w-full shrink-0">
+          {onOpenGuide && (
+            <button
+              type="button"
+              onClick={onOpenGuide}
+              className="relative p-2 sm:p-2.5 bg-white dark:bg-[#1E1C18] text-[#4A443C] dark:text-[#CEC7BB] hover:text-[#0F6E6E] dark:hover:text-[#199595] rounded-[10px] border border-[#857C70] dark:border-[#787065] transition-colors cursor-pointer min-h-[44px] min-w-[40px] sm:min-w-[44px] flex items-center justify-center btn-campus"
+              title="How to use NileFound & What's New"
+              aria-label="How to use NileFound and What's New"
+            >
+              <HelpCircle className="w-4 h-4" />
+              {hasUnseenWhatsNew && (
+                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#E8A317] ring-2 ring-[#FAF6EF] dark:ring-[#141311]" />
+              )}
+            </button>
+          )}
+
           {onToggleDarkMode && (
             <button
               type="button"

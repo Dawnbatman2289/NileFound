@@ -30,6 +30,8 @@ const AppShell: React.FC = () => {
     handleAppLogout,
     handleSelectNotificationItem,
     setIsPrivacyModalOpen,
+    openGuideModal,
+    hasUnseenWhatsNew,
   } = useAppContext();
 
   return (
@@ -53,6 +55,8 @@ const AppShell: React.FC = () => {
         isDarkMode={isDarkMode}
         onToggleDarkMode={toggleDarkMode}
         onLogout={handleAppLogout}
+        onOpenGuide={() => openGuideModal(hasUnseenWhatsNew ? 'whats_new' : 'onboarding')}
+        hasUnseenWhatsNew={hasUnseenWhatsNew}
       />
 
       <AppStatusBanners />

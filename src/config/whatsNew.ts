@@ -1,0 +1,120 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * First-time user onboarding guide & versioned "What's New" release notes.
+ * To announce future features to returning users, add a new release at the top of
+ * RELEASE_NOTES and bump CURRENT_RELEASE_VERSION.
+ */
+
+export const ONBOARDING_SEEN_KEY = 'nilefound_onboarding_seen_v1';
+export const RELEASE_SEEN_KEY = 'nilefound_seen_release_v1';
+
+/** Bump this string whenever you add a new entry to RELEASE_NOTES. */
+export const CURRENT_RELEASE_VERSION = '2026.12.1';
+
+export interface OnboardingStep {
+  step: number;
+  title: string;
+  description: string;
+  tip: string;
+}
+
+export interface ReleaseFeatureItem {
+  title: string;
+  badge: 'New' | 'Improved' | 'Security';
+  summary: string;
+  howToUse: string;
+}
+
+export interface ReleaseNote {
+  version: string;
+  date: string;
+  headline: string;
+  items: ReleaseFeatureItem[];
+}
+
+export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
+  {
+    step: 1,
+    title: 'Report Lost or Found Items',
+    description:
+      'Tap "Report Item" to post what you lost or found on campus. Attach up to 3 compressed photos (never photos of Student IDs) and pick the exact Nile University building.',
+    tip: 'For found items, add a secret verification question only the real owner can answer.',
+  },
+  {
+    step: 2,
+    title: 'Claim, Verify & Track in My Activity',
+    description:
+      'Spot your missing item? Tap "Claim Item" and answer the verification question. Use the "My Activity" tab to edit open reports, withdraw a pending claim, or check claim status.',
+    tip: 'Made a mistake on a pending claim? You can withdraw it and re-claim cleanly.',
+  },
+  {
+    step: 3,
+    title: 'Safe Campus Handover & WhatsApp Sharing',
+    description:
+      'Once a claim is active or approved, coordinate pickup in the private Handover Chat or at Campus Security / Student Affairs. Share any item link directly to campus WhatsApp groups.',
+    tip: 'Shared links show a privacy-safe preview — full details stay locked to verified @nileuniversity.edu.ng accounts.',
+  },
+];
+
+export const RELEASE_NOTES: readonly ReleaseNote[] = [
+  {
+    version: CURRENT_RELEASE_VERSION,
+    date: 'December 2026',
+    headline: 'Campus Pilot Launch Pack',
+    items: [
+      {
+        title: 'My Activity Workspace',
+        badge: 'New',
+        summary: 'All your reports, outgoing claims, and active handover chats in one dedicated tab.',
+        howToUse: 'Open "My Activity" in the top bar to switch between My Reports, My Claims, and Active Chats.',
+      },
+      {
+        title: 'Edit Open Reports & Withdraw Claims',
+        badge: 'New',
+        summary: 'Fix typos on open reports before claims arrive, or withdraw a pending claim anytime.',
+        howToUse: 'In "My Activity", tap Edit on any open report or Withdraw Claim on a pending claim.',
+      },
+      {
+        title: 'Shareable Item Links & 1-Tap WhatsApp Share',
+        badge: 'New',
+        summary: 'Share clean /item/:id links straight to Nile University WhatsApp groups with privacy-safe previews.',
+        howToUse: 'Open any item or go to My Reports and tap "Share on WhatsApp" or "Copy Link".',
+      },
+      {
+        title: 'Multi-Photo Upload (Up to 3 Photos)',
+        badge: 'New',
+        summary: 'Attach up to 3 compressed angles per item and browse them in a swipe-friendly detail carousel.',
+        howToUse: 'In "Report Item", select up to 3 photos; tap the arrows in item details to flip through them.',
+      },
+      {
+        title: 'Immutable Campus Security Audit Log',
+        badge: 'Security',
+        summary: 'Operations Desk now records an append-only trail of custody confirmations, claim decisions, and handovers.',
+        howToUse: 'Campus Security and Admins can inspect or export the CSV trail under Operations Desk → Audit Log.',
+      },
+    ],
+  },
+];
+
+export type AutoGuideMode = 'onboarding' | 'whats_new' | null;
+
+/**
+ * Determines whether to automatically open the Guide modal for a signed-in user:
+ * - First-time user (no onboarding seen): opens 'onboarding'
+ * - Returning user who hasn't seen CURRENT_RELEASE_VERSION: opens 'whats_new'
+ * - Otherwise: returns null (do not interrupt)
+ */
+export function resolveAutoGuideMode(storage: {
+  onboardingSeen: string | null;
+  lastSeenRelease: string | null;
+}): AutoGuideMode {
+  if (storage.onboardingSeen !== 'true') {
+    return 'onboarding';
+  }
+  if (storage.lastSeenRelease !== CURRENT_RELEASE_VERSION) {
+    return 'whats_new';
+  }
+  return null;
+}

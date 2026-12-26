@@ -29,6 +29,13 @@ import {
   shouldSendChatNotification,
 } from '../utils/chat.ts';
 import { parseItemIdFromPath } from '../utils/shareLinks.ts';
+import type { GuideModalTab } from '../components/GuideAndWhatsNewModal.tsx';
+import {
+  CURRENT_RELEASE_VERSION,
+  ONBOARDING_SEEN_KEY,
+  RELEASE_SEEN_KEY,
+  resolveAutoGuideMode,
+} from '../config/whatsNew.ts';
 
 export interface AppContextValue {
   activeTab: AppTab;
@@ -51,6 +58,10 @@ export interface AppContextValue {
   closeReportModal: () => void;
   isPrivacyModalOpen: boolean;
   setIsPrivacyModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  guideModalTab: GuideModalTab | null;
+  openGuideModal: (tab?: GuideModalTab) => void;
+  closeGuideModal: () => void;
+  hasUnseenWhatsNew: boolean;
   selectedItemForClaim: CampusItem | null;
   setSelectedItemForClaim: React.Dispatch<React.SetStateAction<CampusItem | null>>;
   editingItem: CampusItem | null;
@@ -129,6 +140,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [reportPrefill, setReportPrefill] = useState<ReportPrefill | null>(null);
   const [isPrivacyModalOpen, setIsPrivacyModalOpen] = useState(false);
+  const [guideModalTab, setGuideModalTab] = useState<GuideModalTab | null>(null);
+  const [hasUnseenWhatsNew, setHasUnseenWhatsNew] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(RELEASE_SEEN_KEY) !== CURRENT_RELEASE_VERSION;
+    } catch {
+      return false;
+    }
+  });
+  const hasAutoPromptedGuideRef = useRef(false);
+  const openGuideModal = useCallback((tab: GuideModalTab = 'onboarding') => {
+    setGuideModalTab(tab);
+  }, []);
+  const closeGuideModal = useCallback(() => {
+    setGuideModalTab(null);
+    safeSetStorage(ONBOARDING_SEEN_KEY, 'true');
+    safeSetStorage(RELEASE_SEEN_KEY, CURRENT_RELEASE_VERSION);
+    setHasUnseenWhatsNew(false);
+  }, []);
   const [selectedItemForClaim, setSelectedItemForClaim] = useState<CampusItem | null>(null);
   const [editingItem, setEditingItem] = useState<CampusItem | null>(null);
   const [activeChatTarget, setActiveChatTarget] = useState<{ claim: ClaimRecord; item?: CampusItem } | null>(null);
@@ -360,6 +389,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [authSession.currentUser?.id, dispatchNotification]
   );
 
+  useEffect(() => {
+    if (!authSession.currentUser || authSession.initializing || sharedItemId || hasAutoPromptedGuideRef.current) {
+      return;
+    }
+    hasAutoPromptedGuideRef.current = true;
+    try {
+      const mode = resolveAutoGuideMode({
+        onboardingSeen: localStorage.getItem(ONBOARDING_SEEN_KEY),
+        lastSeenRelease: localStorage.getItem(RELEASE_SEEN_KEY),
+      });
+      if (mode) {
+        setGuideModalTab(mode);
+      }
+    } catch {
+      // Ignore storage read failures in private/restricted browsers.
+    }
+  }, [authSession.currentUser, authSession.initializing, sharedItemId]);
+
   const value = useMemo<AppContextValue>(
     () => ({
       activeTab,
@@ -382,6 +429,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       closeReportModal,
       isPrivacyModalOpen,
       setIsPrivacyModalOpen,
+      guideModalTab,
+      openGuideModal,
+      closeGuideModal,
+      hasUnseenWhatsNew,
       selectedItemForClaim,
       setSelectedItemForClaim,
       editingItem,
@@ -408,7 +459,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [
       activeTab, setActiveTab, sharedItemId, showLoginForSharedItem, clearSharedItemId, isOnline, lowDataMode, isDarkMode, toggleDarkMode,
       savedDraftCount, markDraftSaved, markDraftCleared, isReportModalOpen, reportPrefill,
-      openReportModal, closeReportModal, isPrivacyModalOpen, selectedItemForClaim, editingItem,
+      openReportModal, closeReportModal, isPrivacyModalOpen, guideModalTab, openGuideModal, closeGuideModal, hasUnseenWhatsNew,
+      selectedItemForClaim, editingItem,
       activeChatTarget, closeChatModal, openClaimChat, unreadChatClaimIds, pendingClaimsCount,
       authSession, notifState, itemsFeed, claimsState, handleSetDemoMode,
       handleResetAllDemoData, handleAppLogout, handleSelectNotificationItem, handleClaimItem,
