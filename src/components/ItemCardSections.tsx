@@ -199,7 +199,7 @@ export const FinderApprovedHandoverBanner: React.FC<{
         )}
       </button>
     )}
-    {onMarkReturned && item.status !== 'returned' && (
+    {onMarkReturned && item.status !== 'returned' ? (
       <button
         type="button"
         onClick={onMarkReturned}
@@ -208,6 +208,13 @@ export const FinderApprovedHandoverBanner: React.FC<{
         <ShieldCheck className="w-4 h-4" />
         <span>Confirm Handover (Mark Returned)</span>
       </button>
+    ) : (
+      item.status !== 'returned' &&
+      item.holdingLocation !== 'finder_holding' && (
+        <p className="text-xs text-[#1B5633] dark:text-[#75CE9A]">
+          Campus desk will confirm handover at pickup.
+        </p>
+      )
     )}
   </div>
 );
@@ -215,6 +222,7 @@ export const FinderApprovedHandoverBanner: React.FC<{
 export const FinderClaimReviewCard: React.FC<{
   claim: ClaimRecord;
   itemId: string;
+  isDeskHeld?: boolean;
   isDemoMode?: boolean;
   hasUnreadChat?: boolean;
   loadingClaimId: string | null;
@@ -223,7 +231,7 @@ export const FinderClaimReviewCard: React.FC<{
   onRejectClaim?: (claimId: string) => Promise<boolean> | void;
   onOpenChat?: (claim: ClaimRecord) => void;
   onActionError: (msg: string | null) => void;
-}> = ({ claim, itemId, isDemoMode, hasUnreadChat, loadingClaimId, onLoadPrivate, onApproveClaim, onRejectClaim, onOpenChat, onActionError }) => {
+}> = ({ claim, itemId, isDeskHeld, isDemoMode, hasUnreadChat, loadingClaimId, onLoadPrivate, onApproveClaim, onRejectClaim, onOpenChat, onActionError }) => {
   const showDetails = claim.privateLoaded || isDemoMode;
   return (
     <div className="bg-[#FEF7E9] dark:bg-[#2B210A] border border-[#E8A317]/40 rounded-[10px] p-3 text-sm space-y-2">
@@ -262,7 +270,7 @@ export const FinderClaimReviewCard: React.FC<{
       {showDetails && (
         <p className="text-[#4A443C] dark:text-[#CEC7BB]">Answer: {claim.submittedAnswer || 'None provided'}</p>
       )}
-      {onApproveClaim && onRejectClaim && (
+      {onApproveClaim && onRejectClaim ? (
         <div className="flex gap-2 pt-1">
           <button
             type="button"
@@ -287,6 +295,12 @@ export const FinderClaimReviewCard: React.FC<{
             Reject
           </button>
         </div>
+      ) : (
+        isDeskHeld && (
+          <p className="text-xs text-[#7A5000] dark:text-[#F9CF7C]">
+            Campus desk reviews claims for dropped-off items.
+          </p>
+        )
       )}
     </div>
   );

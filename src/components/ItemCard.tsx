@@ -1,6 +1,7 @@
 import React, { memo, useState } from 'react';
 import { MapPin, Calendar, Lock, MessageSquare } from 'lucide-react';
 import { CampusItem, ClaimRecord, User } from '../types/index.ts';
+import { canFinderManageItemClaims } from '../utils/admin.ts';
 import { formatDateDDMMYYYY } from '../utils/dateFormatter.ts';
 import { reportError } from './ErrorBoundary.tsx';
 import {
@@ -61,6 +62,7 @@ export const ItemCard: React.FC<ItemCardProps> = memo(({
   const displayTitle = isFoundIdCard ? 'A student ID card was found' : item.title;
   const previewPhoto = isFoundIdCard ? undefined : (item.thumbUrl || item.imageUrl);
   const claimState = getClaimButtonState(item, currentUser?.id, myPendingClaim, myApprovedClaim, myRejectedClaim);
+  const canManageFinderClaims = canFinderManageItemClaims(item.holdingLocation, currentUser);
 
   const handleLoadClaimPrivate = async (claimId: string) => {
     if (!onFetchClaimPrivateDetails) return;
@@ -153,7 +155,7 @@ export const ItemCard: React.FC<ItemCardProps> = memo(({
             hasUnreadChat={unreadChatClaimIds?.has(approvedFinderClaim.id)}
             onOpenChat={onOpenClaimChat ? () => onOpenClaimChat(approvedFinderClaim, item) : undefined}
             onMarkReturned={
-              onUpdateItemStatus
+              onUpdateItemStatus && canManageFinderClaims
                 ? async () => {
                     setCardActionError(null);
                     const ok = await onUpdateItemStatus(item.id, 'returned');
@@ -185,12 +187,13 @@ export const ItemCard: React.FC<ItemCardProps> = memo(({
             key={fc.id}
             claim={fc}
             itemId={item.id}
+            isDeskHeld={item.holdingLocation !== 'finder_holding'}
             isDemoMode={isDemoMode}
             hasUnreadChat={unreadChatClaimIds?.has(fc.id)}
             loadingClaimId={loadingClaimId}
             onLoadPrivate={handleLoadClaimPrivate}
-            onApproveClaim={onApproveClaim}
-            onRejectClaim={onRejectClaim}
+            onApproveClaim={canManageFinderClaims ? onApproveClaim : undefined}
+            onRejectClaim={canManageFinderClaims ? onRejectClaim : undefined}
             onOpenChat={onOpenClaimChat ? (claimRecord) => onOpenClaimChat(claimRecord, item) : undefined}
             onActionError={setCardActionError}
           />

@@ -42,6 +42,13 @@ export function canStaffModerateItem(
   return isAdmin || holdingLocation !== 'finder_holding';
 }
 
+export function canFinderManageItemClaims(
+  holdingLocation: CampusItem['holdingLocation'] | undefined,
+  currentUser?: User | null
+): boolean {
+  return holdingLocation === 'finder_holding' || canUserModerate(currentUser);
+}
+
 /**
  * Flags items that have been inactive or past the expiry window (e.g., 60 days).
  */

@@ -6,6 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  canFinderManageItemClaims,
   canStaffModerateItem,
   canUserModerate,
   expireOldItems,
@@ -208,6 +209,25 @@ test('canStaffModerateItem restricts Security from finder_holding while allowing
   assert.equal(canStaffModerateItem(false, 'finder_holding'), false);
   assert.equal(canStaffModerateItem(false, 'security_main_gate'), true);
   assert.equal(canStaffModerateItem(true, 'finder_holding'), true);
+});
+
+test('canFinderManageItemClaims restricts regular finders from managing desk-held items', () => {
+  const student: User = {
+    id: 'u-student',
+    name: 'Aisha Bello',
+    email: 'aisha@nileuniversity.edu.ng',
+    role: 'student',
+  };
+  const security: User = {
+    id: 'u-sec',
+    name: 'Tunde Ade',
+    email: 'tunde@nileuniversity.edu.ng',
+    role: 'security',
+  };
+  assert.equal(canFinderManageItemClaims('finder_holding', student), true);
+  assert.equal(canFinderManageItemClaims('security_main_gate', student), false);
+  assert.equal(canFinderManageItemClaims('library_desk', student), false);
+  assert.equal(canFinderManageItemClaims('security_main_gate', security), true);
 });
 
 test('findItemsNeedingExpiryPersistence detects items expired on read whose persistedStatus is still open', () => {
