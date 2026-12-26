@@ -5,6 +5,7 @@ import { CampusItem } from '../types/index.ts';
 import { formatDateDDMMYYYY } from '../utils/dateFormatter.ts';
 import { isValidDisplayImageUrl } from '../utils/imageCompressor.ts';
 import { shouldCloseBackdropClick, trapFocusOnTab } from '../utils/modalFocus.ts';
+import { ShareItemButtons } from './ShareItemButtons.tsx';
 
 interface FeedDetailModalProps {
   detailItem: CampusItem;
@@ -131,6 +132,10 @@ export const FeedDetailModal: React.FC<FeedDetailModalProps> = ({
         <div className="text-xs text-[#5C554C] dark:text-[#A8A095] space-y-1 pt-2 border-t border-[#C4BBAF] dark:border-[#3E3931]">
           <p>Location: {detailItem.location}{detailItem.locationDetails ? ` - ${detailItem.locationDetails}` : ''}</p>
           <p>Date: {formatDateDDMMYYYY(detailItem.dateLostOrFound)}</p>
+        </div>
+
+        <div className="pt-2 border-t border-[#C4BBAF] dark:border-[#3E3931]">
+          <ShareItemButtons item={detailItem} />
         </div>
       </div>
     </div>

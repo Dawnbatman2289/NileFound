@@ -12,6 +12,7 @@ import { useAppContext } from '../providers/AppContext.tsx';
 
 const AdminPanel = lazy(() => import('../components/AdminPanel.tsx').then((m) => ({ default: m.AdminPanel })));
 const MyActivityView = lazy(() => import('../components/MyActivityView.tsx').then((m) => ({ default: m.MyActivityView })));
+const PublicItemPreviewCard = lazy(() => import('../components/PublicItemPreviewCard.tsx').then((m) => ({ default: m.PublicItemPreviewCard })));
 const LoginPage = lazy(() => import('../components/LoginPage.tsx').then((m) => ({ default: m.LoginPage })));
 
 export const AppStatusBanners: React.FC = () => {
@@ -99,6 +100,8 @@ export const AppRoutes: React.FC = () => {
     activeTab,
     prevTab,
     setActiveTab,
+    sharedItemId,
+    clearSharedItemId,
     lowDataMode,
     unreadChatClaimIds,
     authSession,
@@ -149,6 +152,14 @@ export const AppRoutes: React.FC = () => {
             <div className="w-8 h-8 rounded-full border-2 border-[#C4BBAF] dark:border-[#3E3931] border-t-[#0F6E6E] dark:border-t-[#199595] animate-spin" />
             <p className="text-sm text-[#4A443C] dark:text-[#CEC7BB]">Checking campus sign-in…</p>
           </div>
+        ) : sharedItemId && !authSession.currentUser && activeTab !== 'login' ? (
+          <Suspense fallback={<div className="p-6 text-sm text-[#4A443C] dark:text-[#CEC7BB]">Loading shared notice…</div>}>
+            <PublicItemPreviewCard
+              itemId={sharedItemId}
+              onSignInToView={navigateToLogin}
+              onDismiss={clearSharedItemId}
+            />
+          </Suspense>
         ) : (
           <div key={activeTab} className={getAppTabTransitionClass(prevTab, activeTab)}>
             {activeTab === 'feed' && (
