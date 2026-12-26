@@ -14,6 +14,9 @@ import { useAppContext } from '../providers/AppContext.tsx';
 import type { CampusItem } from '../types/index.ts';
 
 const PrivacyModal = lazy(() => import('../components/PrivacyModal.tsx').then((m) => ({ default: m.PrivacyModal })));
+const GuideAndWhatsNewModal = lazy(() =>
+  import('../components/GuideAndWhatsNewModal.tsx').then((m) => ({ default: m.GuideAndWhatsNewModal }))
+);
 const ReportModal = lazy(() => import('../components/ReportModal.tsx').then((m) => ({ default: m.ReportModal })));
 const EditItemModal = lazy(() => import('../components/EditItemModal.tsx').then((m) => ({ default: m.EditItemModal })));
 const ClaimModal = lazy(() => import('../components/ClaimModal.tsx').then((m) => ({ default: m.ClaimModal })));
@@ -27,11 +30,14 @@ export const AppModals: React.FC = () => {
     lowDataMode,
     isReportModalOpen,
     reportPrefill,
+    openReportModal,
     closeReportModal,
     markDraftSaved,
     markDraftCleared,
     isPrivacyModalOpen,
     setIsPrivacyModalOpen,
+    guideModalTab,
+    closeGuideModal,
     selectedItemForClaim,
     setSelectedItemForClaim,
     editingItem,
@@ -305,6 +311,17 @@ export const AppModals: React.FC = () => {
       {isPrivacyModalOpen && (
         <Suspense fallback={null}>
           <PrivacyModal isOpen={isPrivacyModalOpen} onClose={() => setIsPrivacyModalOpen(false)} />
+        </Suspense>
+      )}
+
+      {guideModalTab && (
+        <Suspense fallback={null}>
+          <GuideAndWhatsNewModal
+            isOpen={Boolean(guideModalTab)}
+            initialTab={guideModalTab}
+            onClose={closeGuideModal}
+            onStartReport={authSession.currentUser ? () => openReportModal(null) : undefined}
+          />
         </Suspense>
       )}
     </>
