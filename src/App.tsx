@@ -55,7 +55,7 @@ const AppShell: React.FC = () => {
         isDarkMode={isDarkMode}
         onToggleDarkMode={toggleDarkMode}
         onLogout={handleAppLogout}
-        onOpenGuide={() => openGuideModal(hasUnseenWhatsNew ? 'whats_new' : 'onboarding')}
+        onOpenGuide={() => openGuideModal()}
         hasUnseenWhatsNew={hasUnseenWhatsNew}
       />
 

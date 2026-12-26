@@ -115,6 +115,7 @@ export const AppRoutes: React.FC = () => {
     setEditingItem,
     activeChatTarget,
     isPrivacyModalOpen,
+    guideModalTab,
     handleClaimItem,
     handleFoundMatch,
     handleFetchHandoverContact,
@@ -124,7 +125,7 @@ export const AppRoutes: React.FC = () => {
   } = useAppContext();
 
   const hasOpenModal = Boolean(
-    isReportModalOpen || selectedItemForClaim || editingItem || activeChatTarget || isPrivacyModalOpen
+    isReportModalOpen || selectedItemForClaim || editingItem || activeChatTarget || isPrivacyModalOpen || guideModalTab
   );
 
   const handleOpenDefaultReport = useCallback(() => openReportModal(null), [openReportModal]);

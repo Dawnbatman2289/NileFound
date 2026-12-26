@@ -35,6 +35,7 @@ import {
   ONBOARDING_SEEN_KEY,
   RELEASE_SEEN_KEY,
   resolveAutoGuideMode,
+  resolveManualGuideTab,
 } from '../config/whatsNew.ts';
 
 export interface AppContextValue {
@@ -149,8 +150,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   });
   const hasAutoPromptedGuideRef = useRef(false);
-  const openGuideModal = useCallback((tab: GuideModalTab = 'onboarding') => {
-    setGuideModalTab(tab);
+  const openGuideModal = useCallback((tab?: GuideModalTab) => {
+    if (tab) {
+      setGuideModalTab(tab);
+      return;
+    }
+    try {
+      setGuideModalTab(
+        resolveManualGuideTab({
+          onboardingSeen: localStorage.getItem(ONBOARDING_SEEN_KEY),
+          lastSeenRelease: localStorage.getItem(RELEASE_SEEN_KEY),
+        })
+      );
+    } catch {
+      setGuideModalTab('onboarding');
+    }
   }, []);
   const closeGuideModal = useCallback(() => {
     setGuideModalTab(null);

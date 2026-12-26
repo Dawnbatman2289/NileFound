@@ -174,7 +174,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={onOpenGuide}
-              className="relative p-2 sm:p-2.5 bg-white dark:bg-[#1E1C18] text-[#4A443C] dark:text-[#CEC7BB] hover:text-[#0F6E6E] dark:hover:text-[#199595] rounded-[10px] border border-[#857C70] dark:border-[#787065] transition-colors cursor-pointer min-h-[44px] min-w-[40px] sm:min-w-[44px] flex items-center justify-center btn-campus"
+              className="hidden sm:flex relative p-2.5 bg-white dark:bg-[#1E1C18] text-[#4A443C] dark:text-[#CEC7BB] hover:text-[#0F6E6E] dark:hover:text-[#199595] rounded-[10px] border border-[#857C70] dark:border-[#787065] transition-colors cursor-pointer min-h-[44px] min-w-[44px] items-center justify-center btn-campus"
               title="How to use NileFound & What's New"
               aria-label="How to use NileFound and What's New"
             >
@@ -310,6 +310,23 @@ export const Navbar: React.FC<NavbarProps> = ({
                 {pendingClaimsCount}
               </span>
             )}
+          </button>
+        )}
+
+        {onOpenGuide && (
+          <button
+            type="button"
+            onClick={onOpenGuide}
+            aria-label="How to use NileFound and What's New"
+            className="sm:hidden ml-auto flex items-center gap-1.5 py-2.5 border-b-2 border-transparent font-medium whitespace-nowrap text-[#4A443C] dark:text-[#CEC7BB] hover:text-[#0F6E6E] dark:hover:text-[#199595] transition-colors min-h-[44px] cursor-pointer shrink-0"
+          >
+            <span className="relative inline-flex items-center">
+              <HelpCircle className="w-4 h-4" />
+              {hasUnseenWhatsNew && (
+                <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-[#E8A317]" />
+              )}
+            </span>
+            <span>Guide</span>
           </button>
         )}
       </nav>

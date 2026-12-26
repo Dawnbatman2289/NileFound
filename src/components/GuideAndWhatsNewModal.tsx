@@ -9,6 +9,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { X, Compass, Sparkles, ArrowRight, ArrowLeft, CheckCircle2, Lightbulb } from 'lucide-react';
 import { ONBOARDING_STEPS, RELEASE_NOTES, type ReleaseFeatureItem } from '../config/whatsNew.ts';
+import { shouldCloseBackdropClick } from '../utils/modalFocus.ts';
 
 export type GuideModalTab = 'onboarding' | 'whats_new';
 
@@ -32,9 +33,15 @@ export const GuideAndWhatsNewModal: React.FC<GuideAndWhatsNewModalProps> = ({
   onStartReport,
 }) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const pointerDownOnBackdropRef = useRef(false);
+  const onCloseRef = useRef(onClose);
   const titleId = useId();
   const [activeTab, setActiveTab] = useState<GuideModalTab>(initialTab);
   const [stepIdx, setStepIdx] = useState(0);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (isOpen) {
@@ -48,21 +55,28 @@ export const GuideAndWhatsNewModal: React.FC<GuideAndWhatsNewModalProps> = ({
     if (!dialog) return;
     if (isOpen && !dialog.open) {
       dialog.showModal();
+      dialog.scrollTop = 0;
     } else if (!isOpen && dialog.open) {
       dialog.close();
     }
   }, [isOpen]);
 
   useEffect(() => {
+    if (dialogRef.current) {
+      dialogRef.current.scrollTop = 0;
+    }
+  }, [activeTab, stepIdx]);
+
+  useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     const handleClose = () => {
       dialog.returnValue = '';
-      onClose();
+      onCloseRef.current();
     };
     dialog.addEventListener('close', handleClose);
     return () => dialog.removeEventListener('close', handleClose);
-  }, [onClose]);
+  }, []);
 
   if (!isOpen) return null;
 
@@ -70,205 +84,256 @@ export const GuideAndWhatsNewModal: React.FC<GuideAndWhatsNewModalProps> = ({
   const isLastStep = stepIdx === ONBOARDING_STEPS.length - 1;
   const latestRelease = RELEASE_NOTES[0];
 
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      setActiveTab((prev) => (prev === 'onboarding' ? 'whats_new' : 'onboarding'));
+    }
+  };
+
   return (
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
-      className="m-auto w-[min(94vw,560px)] max-h-[90dvh] overflow-y-auto rounded-[16px] border border-[#C4BBAF] dark:border-[#3E3931] bg-[#FAF6EF] dark:bg-[#1E1C18] text-[#1F1B16] dark:text-[#F5F1EA] p-0 shadow-2xl"
+      onPointerDown={(e) => {
+        pointerDownOnBackdropRef.current = e.target === dialogRef.current;
+      }}
+      onClick={(e) => {
+        const shouldClose = shouldCloseBackdropClick(e, pointerDownOnBackdropRef.current);
+        pointerDownOnBackdropRef.current = false;
+        if (shouldClose) dialogRef.current?.close();
+      }}
+      className="m-auto w-[min(94vw,560px)] max-h-[90dvh] overflow-y-auto rounded-[12px] border border-[#C4BBAF] dark:border-[#3E3931] bg-[#FAF6EF] dark:bg-[#1E1C18] text-[#1F1B16] dark:text-[#F5F1EA] p-0 shadow-2xl"
     >
-      {/* Header */}
-      <div className="sticky top-0 z-10 bg-[#FAF6EF] dark:bg-[#1E1C18] border-b border-[#C4BBAF] dark:border-[#3E3931] px-5 pt-4 pb-0">
-        <div className="flex items-start justify-between gap-3 pb-3">
-          <div>
-            <h1 id={titleId} className="font-serif font-bold text-lg text-[#1F1B16] dark:text-[#F5F1EA]">
-              {activeTab === 'onboarding' ? 'Welcome to NileFound' : "What's New in NileFound"}
-            </h1>
-            <p className="text-xs text-[#5C554C] dark:text-[#A8A095] mt-0.5">
-              {activeTab === 'onboarding'
-                ? 'Quick 3-step guide to reporting, claiming, and reuniting campus items.'
-                : `Release ${latestRelease.version} · ${latestRelease.date}`}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => dialogRef.current?.close()}
-            aria-label="Close guide dialog"
-            className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[10px] border border-[#C4BBAF] dark:border-[#3E3931] bg-white dark:bg-[#28241F] text-[#4A443C] dark:text-[#CEC7BB] hover:text-[#1F1B16] dark:hover:text-[#F5F1EA] cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Section Tabs */}
-        <div role="tablist" aria-label="Guide and release notes" className="flex gap-4">
-          <button
-            type="button"
-            role="tab"
-            id="guide-tab-onboarding"
-            aria-selected={activeTab === 'onboarding'}
-            onClick={() => setActiveTab('onboarding')}
-            className={`relative inline-flex items-center gap-1.5 py-2.5 min-h-[44px] text-sm font-medium cursor-pointer ${
-              activeTab === 'onboarding'
-                ? 'text-[#0F6E6E] dark:text-[#199595] font-semibold after:content-[""] after:absolute after:inset-x-0 after:bottom-0 after:border-b-[3px] after:border-[#0F6E6E] dark:after:border-[#199595]'
-                : 'text-[#4A443C] dark:text-[#CEC7BB]'
-            }`}
-          >
-            <Compass className="w-4 h-4" />
-            <span>How to Use</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="guide-tab-whats-new"
-            aria-selected={activeTab === 'whats_new'}
-            onClick={() => setActiveTab('whats_new')}
-            className={`relative inline-flex items-center gap-1.5 py-2.5 min-h-[44px] text-sm font-medium cursor-pointer ${
-              activeTab === 'whats_new'
-                ? 'text-[#0F6E6E] dark:text-[#199595] font-semibold after:content-[""] after:absolute after:inset-x-0 after:bottom-0 after:border-b-[3px] after:border-[#0F6E6E] dark:after:border-[#199595]'
-                : 'text-[#4A443C] dark:text-[#CEC7BB]'
-            }`}
-          >
-            <Sparkles className="w-4 h-4" />
-            <span>What&apos;s New</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Body */}
-      <div className="p-5">
-        {activeTab === 'onboarding' ? (
-          <div role="tabpanel" aria-labelledby="guide-tab-onboarding" className="space-y-4">
-            {/* Step progress indicator */}
-            <div className="flex items-center gap-2" aria-label={`Step ${stepIdx + 1} of ${ONBOARDING_STEPS.length}`}>
-              {ONBOARDING_STEPS.map((s, i) => (
-                <button
-                  key={s.step}
-                  type="button"
-                  onClick={() => setStepIdx(i)}
-                  aria-label={`Go to step ${s.step}: ${s.title}`}
-                  className={`h-2 flex-1 rounded-full transition-colors cursor-pointer ${
-                    i <= stepIdx ? 'bg-[#0F6E6E] dark:bg-[#199595]' : 'bg-[#D8D0C5] dark:bg-[#3E3931]'
-                  }`}
-                />
-              ))}
-            </div>
-
-            <div className="p-4 rounded-[14px] border border-[#C4BBAF] dark:border-[#3E3931] bg-white dark:bg-[#141311] space-y-3">
-              <div className="flex items-center gap-2.5">
-                <span className="w-7 h-7 rounded-full bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[#0F6E6E] dark:text-[#199595] font-bold text-xs flex items-center justify-center border border-[#0F6E6E]/25">
-                  {currentStep.step}
-                </span>
-                <h2 className="font-serif font-bold text-base">{currentStep.title}</h2>
-              </div>
-              <p className="text-sm text-[#4A443C] dark:text-[#CEC7BB] leading-relaxed">
-                {currentStep.description}
+      <div onClick={(e) => e.stopPropagation()}>
+        {/* Header */}
+        <div className="sticky top-0 z-10 bg-[#FAF6EF] dark:bg-[#1E1C18] border-b border-[#C4BBAF] dark:border-[#3E3931] px-4 sm:px-5 pt-4 pb-0">
+          <div className="flex items-start justify-between gap-3 pb-3">
+            <div className="min-w-0">
+              <h2 id={titleId} className="font-serif font-bold text-lg text-[#1F1B16] dark:text-[#F5F1EA]">
+                {activeTab === 'onboarding' ? 'Welcome to NileFound' : "What's New in NileFound"}
+              </h2>
+              <p className="text-xs text-[#5C554C] dark:text-[#A8A095] mt-0.5">
+                {activeTab === 'onboarding'
+                  ? 'Quick 3-step guide to reporting, claiming, and reuniting campus items.'
+                  : `Release ${latestRelease.version} · ${latestRelease.date}`}
               </p>
-              <div className="p-3 rounded-[10px] bg-[#FEF7E9] dark:bg-[#2B210A] border border-[#E8A317]/35 text-[#7A5000] dark:text-[#F9CF7C] text-xs flex items-start gap-2">
-                <Lightbulb className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{currentStep.tip}</span>
-              </div>
             </div>
+            <button
+              type="button"
+              onClick={() => dialogRef.current?.close()}
+              aria-label="Close guide dialog"
+              className="p-2 min-h-[44px] min-w-[44px] shrink-0 flex items-center justify-center rounded-[10px] border border-[#C4BBAF] dark:border-[#3E3931] bg-white dark:bg-[#28241F] text-[#4A443C] dark:text-[#CEC7BB] hover:text-[#1F1B16] dark:hover:text-[#F5F1EA] cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-              <button
-                type="button"
-                disabled={stepIdx === 0}
-                onClick={() => setStepIdx((prev) => Math.max(0, prev - 1))}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] rounded-[10px] border border-[#857C70] dark:border-[#787065] bg-white dark:bg-[#28241F] text-sm font-medium disabled:opacity-40 cursor-pointer"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>Back</span>
-              </button>
+          {/* Section Tabs */}
+          <div
+            role="tablist"
+            aria-label="Guide and release notes"
+            onKeyDown={handleTabKeyDown}
+            className="flex gap-4"
+          >
+            <button
+              type="button"
+              role="tab"
+              id="guide-tab-onboarding"
+              aria-controls="guide-panel-onboarding"
+              aria-selected={activeTab === 'onboarding'}
+              onClick={() => setActiveTab('onboarding')}
+              className={`relative inline-flex items-center gap-1.5 py-2.5 min-h-[44px] text-sm font-medium cursor-pointer ${
+                activeTab === 'onboarding'
+                  ? 'text-[#0F6E6E] dark:text-[#199595] font-semibold after:content-[""] after:absolute after:inset-x-0 after:bottom-0 after:border-b-[3px] after:border-[#0F6E6E] dark:after:border-[#199595]'
+                  : 'text-[#4A443C] dark:text-[#CEC7BB]'
+              }`}
+            >
+              <Compass className="w-4 h-4" />
+              <span>How to Use</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="guide-tab-whats-new"
+              aria-controls="guide-panel-whats-new"
+              aria-selected={activeTab === 'whats_new'}
+              onClick={() => setActiveTab('whats_new')}
+              className={`relative inline-flex items-center gap-1.5 py-2.5 min-h-[44px] text-sm font-medium cursor-pointer ${
+                activeTab === 'whats_new'
+                  ? 'text-[#0F6E6E] dark:text-[#199595] font-semibold after:content-[""] after:absolute after:inset-x-0 after:bottom-0 after:border-b-[3px] after:border-[#0F6E6E] dark:after:border-[#199595]'
+                  : 'text-[#4A443C] dark:text-[#CEC7BB]'
+              }`}
+            >
+              <Sparkles className="w-4 h-4" />
+              <span>What&apos;s New</span>
+            </button>
+          </div>
+        </div>
 
-              <div className="flex items-center gap-2">
-                {isLastStep ? (
-                  <>
-                    {onStartReport && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          dialogRef.current?.close();
-                          onStartReport();
-                        }}
-                        className="px-4 py-2 min-h-[44px] rounded-[10px] border border-[#0F6E6E]/40 text-[#0F6E6E] dark:text-[#199595] text-sm font-semibold cursor-pointer"
-                      >
-                        Report an Item
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      autoFocus
-                      onClick={() => dialogRef.current?.close()}
-                      className="inline-flex items-center gap-1.5 px-5 py-2 min-h-[44px] rounded-[10px] bg-[#0F6E6E] hover:bg-[#0C5656] text-white text-sm font-semibold cursor-pointer btn-campus"
-                    >
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>Got it</span>
-                    </button>
-                  </>
-                ) : (
+        {/* Body */}
+        <div className="p-4 sm:p-5">
+          {activeTab === 'onboarding' ? (
+            <div
+              role="tabpanel"
+              id="guide-panel-onboarding"
+              aria-labelledby="guide-tab-onboarding"
+              className="space-y-3"
+            >
+              {/* Step progress indicator with full 44px touch targets */}
+              <div className="flex items-center gap-2" aria-label={`Step ${stepIdx + 1} of ${ONBOARDING_STEPS.length}`}>
+                {ONBOARDING_STEPS.map((s, i) => (
+                  <button
+                    key={s.step}
+                    type="button"
+                    onClick={() => setStepIdx(i)}
+                    aria-label={`Go to step ${s.step}: ${s.title}`}
+                    aria-current={i === stepIdx ? 'step' : undefined}
+                    className="flex-1 min-h-[44px] flex items-center cursor-pointer"
+                  >
+                    <span
+                      className={`h-2 w-full rounded-full transition-colors ${
+                        i <= stepIdx ? 'bg-[#0F6E6E] dark:bg-[#199595]' : 'bg-[#D8D0C5] dark:bg-[#3E3931]'
+                      }`}
+                    />
+                  </button>
+                ))}
+              </div>
+
+              <div className="p-4 rounded-[12px] border border-[#C4BBAF] dark:border-[#3E3931] bg-white dark:bg-[#141311] space-y-3">
+                <div className="flex items-start gap-2.5">
+                  <span className="w-7 h-7 shrink-0 rounded-full bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[#0F6E6E] dark:text-[#199595] font-bold text-xs flex items-center justify-center border border-[#0F6E6E]/25 mt-0.5">
+                    {currentStep.step}
+                  </span>
+                  <h3 className="font-serif font-bold text-base leading-snug">{currentStep.title}</h3>
+                </div>
+                <p className="text-sm text-[#4A443C] dark:text-[#CEC7BB] leading-relaxed">
+                  {currentStep.description}
+                </p>
+                <div className="p-3 rounded-[10px] bg-[#FEF7E9] dark:bg-[#2B210A] border border-[#E8A317]/35 text-[#7A5000] dark:text-[#F9CF7C] text-xs flex items-start gap-2">
+                  <Lightbulb className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{currentStep.tip}</span>
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-2">
+                {isLastStep && onStartReport && (
                   <button
                     type="button"
-                    autoFocus
-                    onClick={() => setStepIdx((prev) => Math.min(ONBOARDING_STEPS.length - 1, prev + 1))}
-                    className="inline-flex items-center gap-1.5 px-5 py-2 min-h-[44px] rounded-[10px] bg-[#0F6E6E] hover:bg-[#0C5656] text-white text-sm font-semibold cursor-pointer btn-campus"
+                    onClick={() => {
+                      dialogRef.current?.close();
+                      onStartReport();
+                    }}
+                    className="sm:hidden w-full px-4 py-2 min-h-[44px] rounded-[10px] border border-[#0F6E6E]/40 bg-white dark:bg-[#28241F] text-[#0F6E6E] dark:text-[#199595] text-sm font-semibold cursor-pointer"
                   >
-                    <span>Next</span>
-                    <ArrowRight className="w-4 h-4" />
+                    Report an Item
                   </button>
                 )}
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div role="tabpanel" aria-labelledby="guide-tab-whats-new" className="space-y-4">
-            {RELEASE_NOTES.map((release) => (
-              <div key={release.version} className="space-y-3">
+
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="font-serif font-bold text-base">{release.headline}</h2>
-                  <span className="text-xs font-mono text-[#5C554C] dark:text-[#A8A095]">
-                    v{release.version}
-                  </span>
-                </div>
+                  <button
+                    type="button"
+                    disabled={stepIdx === 0}
+                    onClick={() => setStepIdx((prev) => Math.max(0, prev - 1))}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] rounded-[10px] border border-[#857C70] dark:border-[#787065] bg-white dark:bg-[#28241F] text-sm font-medium disabled:opacity-40 cursor-pointer"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    <span>Back</span>
+                  </button>
 
-                <div className="space-y-2.5">
-                  {release.items.map((feat) => (
-                    <article
-                      key={feat.title}
-                      className="p-3.5 rounded-[12px] border border-[#C4BBAF] dark:border-[#3E3931] bg-white dark:bg-[#141311] space-y-1.5"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="font-semibold text-sm text-[#1F1B16] dark:text-[#F5F1EA]">
-                          {feat.title}
-                        </h3>
-                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${BADGE_STYLE[feat.badge]}`}>
-                          {feat.badge}
-                        </span>
-                      </div>
-                      <p className="text-xs text-[#4A443C] dark:text-[#CEC7BB] leading-relaxed">
-                        {feat.summary}
-                      </p>
-                      <p className="text-xs text-[#0F6E6E] dark:text-[#199595] font-medium">
-                        How to use: {feat.howToUse}
-                      </p>
-                    </article>
-                  ))}
+                  <div className="flex items-center gap-2">
+                    {isLastStep ? (
+                      <>
+                        {onStartReport && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              dialogRef.current?.close();
+                              onStartReport();
+                            }}
+                            className="hidden sm:inline-flex items-center px-4 py-2 min-h-[44px] rounded-[10px] border border-[#0F6E6E]/40 text-[#0F6E6E] dark:text-[#199595] text-sm font-semibold cursor-pointer"
+                          >
+                            Report an Item
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => dialogRef.current?.close()}
+                          className="inline-flex items-center gap-1.5 px-5 py-2 min-h-[44px] rounded-[10px] bg-[#0F6E6E] hover:bg-[#0C5656] text-white text-sm font-semibold cursor-pointer btn-campus"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>Got it</span>
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setStepIdx((prev) => Math.min(ONBOARDING_STEPS.length - 1, prev + 1))}
+                        className="inline-flex items-center gap-1.5 px-5 py-2 min-h-[44px] rounded-[10px] bg-[#0F6E6E] hover:bg-[#0C5656] text-white text-sm font-semibold cursor-pointer btn-campus"
+                      >
+                        <span>Next</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
-            ))}
-
-            <div className="flex justify-end pt-2">
-              <button
-                type="button"
-                autoFocus
-                onClick={() => dialogRef.current?.close()}
-                className="inline-flex items-center gap-1.5 px-5 py-2 min-h-[44px] rounded-[10px] bg-[#0F6E6E] hover:bg-[#0C5656] text-white text-sm font-semibold cursor-pointer btn-campus"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>Awesome, let&apos;s go</span>
-              </button>
             </div>
-          </div>
-        )}
+          ) : (
+            <div
+              role="tabpanel"
+              id="guide-panel-whats-new"
+              aria-labelledby="guide-tab-whats-new"
+              className="space-y-4"
+            >
+              {RELEASE_NOTES.map((release) => (
+                <div key={release.version} className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-serif font-bold text-base">{release.headline}</h3>
+                    <span className="text-xs font-mono text-[#5C554C] dark:text-[#A8A095]">
+                      v{release.version}
+                    </span>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {release.items.map((feat) => (
+                      <article
+                        key={feat.title}
+                        className="p-3.5 rounded-[12px] border border-[#C4BBAF] dark:border-[#3E3931] bg-white dark:bg-[#141311] space-y-1.5"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <h4 className="font-semibold text-sm text-[#1F1B16] dark:text-[#F5F1EA]">
+                            {feat.title}
+                          </h4>
+                          <span className={`shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-full border ${BADGE_STYLE[feat.badge]}`}>
+                            {feat.badge}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#4A443C] dark:text-[#CEC7BB] leading-relaxed">
+                          {feat.summary}
+                        </p>
+                        <p className="text-xs text-[#0F6E6E] dark:text-[#199595] font-medium">
+                          How to use: {feat.howToUse}
+                        </p>
+                      </article>
+                    ))}
+                  </div>
+                </div>
+              ))}
+
+              <div className="flex justify-end pt-2">
+                <button
+                  type="button"
+                  onClick={() => dialogRef.current?.close()}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 min-h-[44px] rounded-[10px] bg-[#0F6E6E] hover:bg-[#0C5656] text-white text-sm font-semibold cursor-pointer btn-campus"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>Got it</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </dialog>
   );

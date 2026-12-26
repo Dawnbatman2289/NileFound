@@ -54,7 +54,7 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
     title: 'Safe Campus Handover & WhatsApp Sharing',
     description:
       'Once a claim is active or approved, coordinate pickup in the private Handover Chat or at Campus Security / Student Affairs. Share any item link directly to campus WhatsApp groups.',
-    tip: 'Shared links show a privacy-safe preview — full details stay locked to verified @nileuniversity.edu.ng accounts.',
+    tip: 'Shared links show a privacy-safe preview. Full details stay locked to verified @nileuniversity.edu.ng accounts.',
   },
 ];
 
@@ -85,14 +85,14 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
       {
         title: 'Multi-Photo Upload (Up to 3 Photos)',
         badge: 'New',
-        summary: 'Attach up to 3 compressed angles per item and browse them in a swipe-friendly detail carousel.',
-        howToUse: 'In "Report Item", select up to 3 photos; tap the arrows in item details to flip through them.',
+        summary: 'Attach up to 3 compressed angles per item and browse them in the item photo viewer.',
+        howToUse: 'In "Report Item", select up to 3 photos, then use the arrows in item details to flip through them.',
       },
       {
         title: 'Immutable Campus Security Audit Log',
         badge: 'Security',
         summary: 'Operations Desk now records an append-only trail of custody confirmations, claim decisions, and handovers.',
-        howToUse: 'Campus Security and Admins can inspect or export the CSV trail under Operations Desk → Audit Log.',
+        howToUse: 'Campus Security and Admins can inspect or export the CSV trail under Operations Desk -> Audit Log.',
       },
     ],
   },
@@ -117,4 +117,17 @@ export function resolveAutoGuideMode(storage: {
     return 'whats_new';
   }
   return null;
+}
+
+/**
+ * Picks the best initial tab when the user clicks the Guide button manually:
+ * - First-time users still see 'onboarding' first
+ * - Returning users with unseen release notes see 'whats_new'
+ * - Up-to-date returning users open 'onboarding'
+ */
+export function resolveManualGuideTab(storage: {
+  onboardingSeen: string | null;
+  lastSeenRelease: string | null;
+}): 'onboarding' | 'whats_new' {
+  return resolveAutoGuideMode(storage) ?? 'onboarding';
 }
