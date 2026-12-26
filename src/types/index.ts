@@ -48,6 +48,7 @@ export interface CampusItem {
   thumbUrl?: string; // Firebase Storage thumbnail HTTPS URL or legacy inline feed thumbnail
   imageUrl?: string; // Firebase Storage primary full-photo HTTPS URL or legacy preview
   imageUrls?: string[]; // Up to 3 Firebase Storage full-photo HTTPS URLs
+  mediaCount?: number; // Number of lazy-loaded Firestore fallback photo subdocs (1 to 3)
   photoFile?: File; // transient client-only compressed primary File uploaded to Cloud Storage on submit
   photoFiles?: File[]; // transient client-only compressed Files (up to 3) uploaded to Cloud Storage on submit
   thumbFile?: File; // transient client-only compressed thumbnail File uploaded to Cloud Storage on submit

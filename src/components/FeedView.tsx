@@ -25,6 +25,7 @@ interface FeedViewProps {
   onFoundMatch?: (lostItem: CampusItem) => void;
   onFetchHandoverContact?: (itemId: string) => Promise<{ authorName?: string; authorEmail?: string } | null>;
   onFetchFullPhoto?: (itemId: string) => Promise<string | null>;
+  onFetchFullPhotos?: (itemId: string) => Promise<string[]>;
   onFetchClaimPrivateDetails?: (itemId: string, claimId: string) => Promise<void>;
   onApproveClaim?: (claimId: string, itemId: string) => Promise<boolean> | void;
   onRejectClaim?: (claimId: string) => Promise<boolean> | void;
@@ -142,7 +143,7 @@ function buildClaimContextMap(
 
 export const FeedView: React.FC<FeedViewProps> = ({
   items, claims = [], lowDataMode, itemsError, onRetryLoadItems, onClaimItem, onOpenReportModal, onFoundMatch,
-  onFetchHandoverContact, onFetchFullPhoto, onFetchClaimPrivateDetails, onApproveClaim, onRejectClaim, onUpdateItemStatus,
+  onFetchHandoverContact, onFetchFullPhoto, onFetchFullPhotos, onFetchClaimPrivateDetails, onApproveClaim, onRejectClaim, onUpdateItemStatus,
   onOpenClaimChat, unreadChatClaimIds, currentUser, isDemoMode, onNavigateToLogin, onLoadMore, onLoadAll, hasMoreItems = false, isLoadingMoreItems = false,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -158,7 +159,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
   const [handoverErrors, setHandoverErrors] = useState<Record<string, string>>({});
   const [loadingHandoverId, setLoadingHandoverId] = useState<string | null>(null);
   const [detailItem, setDetailItem] = useState<CampusItem | null>(null);
-  const [detailPhotoUrl, setDetailPhotoUrl] = useState<string | null>(null);
+  const [detailPhotoUrls, setDetailPhotoUrls] = useState<string[]>([]);
   const [isLoadingDetailPhoto, setIsLoadingDetailPhoto] = useState(false);
   const [detailPhotoError, setDetailPhotoError] = useState<string | null>(null);
 
@@ -222,29 +223,54 @@ export const FeedView: React.FC<FeedViewProps> = ({
   useEffect(() => {
     const current = activeDetailItemRef.current;
     if (!detailItemId || !current || lowDataMode || current.category === 'student_id') {
-      setDetailPhotoUrl(null);
+      setDetailPhotoUrls([]);
       setDetailPhotoError(null);
       setIsLoadingDetailPhoto(false);
       return;
     }
-    if (current.imageUrl) return setDetailPhotoUrl(current.imageUrl);
-    if (!current.thumbUrl || !onFetchFullPhoto || isDemoMode) return setDetailPhotoUrl(current.thumbUrl || null);
+    if (current.imageUrls && current.imageUrls.length > 0) {
+      setDetailPhotoUrls(current.imageUrls);
+      setDetailPhotoError(null);
+      setIsLoadingDetailPhoto(false);
+      return;
+    }
+    const fallbackList = current.imageUrl
+      ? [current.imageUrl]
+      : current.thumbUrl
+      ? [current.thumbUrl]
+      : [];
+    const needsFetch =
+      !isDemoMode &&
+      Boolean(current.thumbUrl || current.mediaCount) &&
+      (!current.imageUrl || (current.mediaCount ?? 0) > 1) &&
+      Boolean(onFetchFullPhotos || onFetchFullPhoto);
+    if (!needsFetch) {
+      setDetailPhotoUrls(fallbackList);
+      setDetailPhotoError(null);
+      setIsLoadingDetailPhoto(false);
+      return;
+    }
 
     let cancelled = false;
     setIsLoadingDetailPhoto(true);
     setDetailPhotoError(null);
-    onFetchFullPhoto(detailItemId)
-      .then((fullUrl) => { if (!cancelled) setDetailPhotoUrl(fullUrl || current.thumbUrl || null); })
+    const fetcher = onFetchFullPhotos
+      ? onFetchFullPhotos(detailItemId)
+      : onFetchFullPhoto!(detailItemId).then((url) => (url ? [url] : []));
+    fetcher
+      .then((urls) => {
+        if (!cancelled) setDetailPhotoUrls(urls.length > 0 ? urls : fallbackList);
+      })
       .catch((err) => {
         if (!cancelled) {
           reportError('Fetch detail full photo failed', err);
-          setDetailPhotoError('Could not load full-resolution photo. Showing thumbnail.');
-          setDetailPhotoUrl(current.thumbUrl || null);
+          setDetailPhotoError('Could not load full photos. Showing preview.');
+          setDetailPhotoUrls(fallbackList);
         }
       })
       .finally(() => { if (!cancelled) setIsLoadingDetailPhoto(false); });
     return () => { cancelled = true; };
-  }, [detailItemId, lowDataMode, onFetchFullPhoto, isDemoMode]);
+  }, [detailItemId, lowDataMode, onFetchFullPhoto, onFetchFullPhotos, isDemoMode]);
 
   const handleRequestHandoverContact = useCallback(async (itemId: string) => {
     if (!onFetchHandoverContact) return;
@@ -412,7 +438,15 @@ export const FeedView: React.FC<FeedViewProps> = ({
       </div>
 
       {activeDetailItem && (
-        <FeedDetailModal detailItem={activeDetailItem} lowDataMode={lowDataMode} detailPhotoUrl={detailPhotoUrl} isLoadingDetailPhoto={isLoadingDetailPhoto} detailPhotoError={detailPhotoError} onClose={() => setDetailItem(null)} />
+        <FeedDetailModal
+          detailItem={activeDetailItem}
+          lowDataMode={lowDataMode}
+          detailPhotoUrl={detailPhotoUrls[0] ?? null}
+          detailPhotoUrls={detailPhotoUrls}
+          isLoadingDetailPhoto={isLoadingDetailPhoto}
+          detailPhotoError={detailPhotoError}
+          onClose={() => setDetailItem(null)}
+        />
       )}
     </div>
   );

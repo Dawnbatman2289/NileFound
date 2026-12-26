@@ -9,6 +9,7 @@ interface PhotoUploadSectionProps {
   compressionProgress?: number;
   compressionResult: CompressionResult | null;
   compressionResults?: CompressionResult[];
+  photoNotice?: string | null;
   fileInputRef: React.RefObject<HTMLInputElement | null>;
   onImageChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onRemoveImage: () => void;
@@ -25,6 +26,7 @@ export const PhotoUploadSection: React.FC<PhotoUploadSectionProps> = ({
   compressionProgress = 0,
   compressionResult,
   compressionResults,
+  photoNotice,
   fileInputRef,
   onImageChange,
   onRemoveImage,
@@ -170,6 +172,12 @@ export const PhotoUploadSection: React.FC<PhotoUploadSectionProps> = ({
         </p>
       )}
 
+      {photoNotice && (
+        <p role="status" className="mt-2 text-xs font-medium text-[#7A5000] dark:text-[#F9CF7C] bg-[#FEF7E9] dark:bg-[#2B210A] border border-[#E8A317]/35 rounded-[8px] px-3 py-2 text-left">
+          {photoNotice}
+        </p>
+      )}
+
       {activePhotos.length > 0 && (
         <div className="mt-3 space-y-2">
           {activePhotos.map((photo, idx) => {
@@ -181,13 +189,13 @@ export const PhotoUploadSection: React.FC<PhotoUploadSectionProps> = ({
             return (
               <div
                 key={photo.previewUrl}
-                className="flex items-center justify-between gap-2 bg-white dark:bg-[#1E1C18] border border-[#C4BBAF] dark:border-[#3E3931] rounded-[10px] p-3 text-sm text-[#1F1B16] dark:text-[#F5F1EA] text-left"
+                className="flex items-center justify-between gap-2 bg-white dark:bg-[#1E1C18] border border-[#C4BBAF] dark:border-[#3E3931] rounded-[10px] p-2.5 sm:p-3 text-sm text-[#1F1B16] dark:text-[#F5F1EA] text-left"
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
                   <img
                     src={validPreviewUrl}
                     alt={`Uploaded item preview ${idx + 1}`}
-                    className="w-12 h-12 object-cover rounded-[10px] border border-[#C4BBAF] dark:border-[#3E3931] bg-[#FAF6EF] dark:bg-[#141311] shrink-0"
+                    className="w-11 h-11 sm:w-12 sm:h-12 object-cover rounded-[8px] border border-[#C4BBAF] dark:border-[#3E3931] bg-[#FAF6EF] dark:bg-[#141311] shrink-0"
                     loading="lazy"
                     decoding="async"
                     width={48}
@@ -205,17 +213,17 @@ export const PhotoUploadSection: React.FC<PhotoUploadSectionProps> = ({
                       onInvalidPreview?.('Selected image could not be displayed. Choose a different photo.');
                     }}
                   />
-                  <div className="min-w-0">
-                    <span className="font-semibold block text-sm">
+                  <div className="min-w-0 flex-1">
+                    <span className="font-semibold block text-sm truncate">
                       Photo {idx + 1}{idx === 0 ? ' (Cover)' : ''} · {photo.compressedSizeKb} KB
                     </span>
-                    <span className="text-xs text-[#5C554C] dark:text-[#A8A095]">
-                      Reduced from {photo.originalSizeKb} KB (-{photo.reductionPercentage}%)
+                    <span className="text-xs text-[#5C554C] dark:text-[#A8A095] block truncate">
+                      From {photo.originalSizeKb} KB (-{photo.reductionPercentage}%)
                     </span>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <CheckCircle className="w-5 h-5 text-[#2F7D4F] shrink-0" />
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <CheckCircle className="hidden sm:block w-5 h-5 text-[#2F7D4F] shrink-0" />
                   <button
                     type="button"
                     onClick={() => handleRemoveAt(idx)}

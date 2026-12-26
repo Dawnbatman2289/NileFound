@@ -28,8 +28,12 @@ export {
 export {
   subscribeToRealtimeItems,
   fetchItemsPage,
+  fetchUserAuthoredItems,
+  fetchItemsByIds,
+  syncPublicPreviewStatus,
   fetchMatchCandidatesFromFirestore,
   fetchItemFullPhoto,
+  fetchItemFullPhotos,
   saveItemToFirestore,
   fetchItemPrivateDetails,
   fetchApprovedHandoverContact,

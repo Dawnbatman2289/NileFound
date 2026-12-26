@@ -114,7 +114,7 @@ service cloud.firestore {
     // Item schema and field validation (no PII, Storage HTTPS URLs for photos, and no photos for student_id)
     function isValidItem(data) {
       return data.keys().hasAll(['title', 'type', 'category', 'description', 'location', 'status', 'holdingLocation', 'authorId', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['title', 'type', 'category', 'description', 'location', 'locationDetails', 'dateLostOrFound', 'status', 'holdingLocation', 'custodyStatus', 'authorId', 'thumbUrl', 'imageUrl', 'imageUrls', 'isSensitiveId', 'verificationQuestion', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'type', 'category', 'description', 'location', 'locationDetails', 'dateLostOrFound', 'status', 'holdingLocation', 'custodyStatus', 'authorId', 'thumbUrl', 'imageUrl', 'imageUrls', 'mediaCount', 'isSensitiveId', 'pendingClaimCount', 'verificationQuestion', 'createdAt', 'updatedAt'])
         && data.title is string && data.title.size() >= 2 && data.title.size() <= 100
         && data.type in ['lost', 'found']
         && data.category in ['student_id', 'phone_tech', 'power_bank', 'calculator', 'flash_drive', 'keys', 'bag_backpack', 'lab_coat_clothing', 'books_notes', 'other']
@@ -128,11 +128,13 @@ service cloud.firestore {
         && data.authorId is string && data.authorId.size() <= 128
         && data.createdAt is timestamp
         && data.updatedAt is timestamp
-        && !(data.category == 'student_id' && ('thumbUrl' in data || 'imageUrl' in data || 'imageUrls' in data))
+        && !(data.category == 'student_id' && ('thumbUrl' in data || 'imageUrl' in data || 'imageUrls' in data || 'mediaCount' in data))
         && (data.category != 'student_id' || data.isSensitiveId == true)
         && (!('thumbUrl' in data) || isValidThumbUrl(data.thumbUrl))
         && (!('imageUrl' in data) || isValidStorageHttpsUrl(data.imageUrl))
         && (!('imageUrls' in data) || (data.imageUrls is list && data.imageUrls.size() >= 1 && data.imageUrls.size() <= 3 && isValidStorageHttpsUrl(data.imageUrls[0]) && (data.imageUrls.size() < 2 || isValidStorageHttpsUrl(data.imageUrls[1])) && (data.imageUrls.size() < 3 || isValidStorageHttpsUrl(data.imageUrls[2]))))
+        && (!('mediaCount' in data) || (data.mediaCount is int && data.mediaCount >= 1 && data.mediaCount <= 3))
+        && (!('pendingClaimCount' in data) || (data.pendingClaimCount is int && data.pendingClaimCount >= 0 && data.pendingClaimCount <= 1000))
         && (!('verificationQuestion' in data) || (data.verificationQuestion is string && data.verificationQuestion.size() <= 300))
         && (!('isSensitiveId' in data) || (data.isSensitiveId is bool));
     }
@@ -242,6 +244,7 @@ service cloud.firestore {
               )
             )
         )
+        && (!('pendingClaimCount' in incoming()) || incoming().pendingClaimCount == 0)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(itemId) && isVerifiedUser()
@@ -260,17 +263,17 @@ service cloud.firestore {
                 && incoming().custodyStatus == 'confirmed'
               )
               || (
-                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'pendingClaimCount', 'updatedAt'])
                 && (
                   (existing().status == 'verified' && incoming().status == 'returned')
-                  || (existing().status in ['open', 'claim_requested'] && incoming().status == 'verified')
+                  || (existing().status in ['open', 'claim_requested'] && incoming().status in ['open', 'claim_requested', 'verified'])
                 )
               )
             )
           )
           || (
             isOwner(existing().authorId)
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'pendingClaimCount', 'updatedAt'])
             && existing().status != 'returned'
             && (
               (
@@ -282,7 +285,7 @@ service cloud.firestore {
                 && existing().holdingLocation == 'finder_holding'
                 && (
                   (existing().status == 'verified' && incoming().status == 'returned')
-                  || (existing().status in ['open', 'claim_requested'] && incoming().status in ['open', 'verified', 'expired'])
+                  || (existing().status in ['open', 'claim_requested'] && incoming().status in ['open', 'claim_requested', 'verified', 'expired'])
                 )
               )
             )
@@ -303,7 +306,15 @@ service cloud.firestore {
             && existing().authorId != request.auth.uid
             && (!('custodyStatus' in existing()) || existing().custodyStatus != 'awaiting_dropoff')
             && incoming().status == 'claim_requested'
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'pendingClaimCount', 'updatedAt'])
+            && (
+              !('pendingClaimCount' in incoming())
+              || (
+                ('pendingClaimCount' in existing())
+                  ? incoming().pendingClaimCount == existing().pendingClaimCount + 1
+                  : incoming().pendingClaimCount in [1, 2]
+              )
+            )
             && existsAfter(/databases/$(database)/documents/claims/$(itemId + '_' + request.auth.uid))
             && getAfter(/databases/$(database)/documents/claims/$(itemId + '_' + request.auth.uid)).data.status == 'pending'
             && getAfter(/databases/$(database)/documents/claims/$(itemId + '_' + request.auth.uid)).data.updatedAt == request.time
@@ -312,8 +323,20 @@ service cloud.firestore {
             existing().status == 'claim_requested'
             && existing().type == 'found'
             && existing().authorId != request.auth.uid
-            && incoming().status == 'open'
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && incoming().status in ['open', 'claim_requested']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'pendingClaimCount', 'updatedAt'])
+            && (
+              ('pendingClaimCount' in existing())
+                ? (
+                  'pendingClaimCount' in incoming()
+                  && incoming().pendingClaimCount == (existing().pendingClaimCount > 0 ? existing().pendingClaimCount - 1 : 0)
+                  && (incoming().pendingClaimCount == 0 ? incoming().status == 'open' : incoming().status == 'claim_requested')
+                )
+                : (
+                  incoming().status == 'open'
+                  && (!('pendingClaimCount' in incoming()) || incoming().pendingClaimCount == 0)
+                )
+            )
             && exists(/databases/$(database)/documents/claims/$(itemId + '_' + request.auth.uid))
             && get(/databases/$(database)/documents/claims/$(itemId + '_' + request.auth.uid)).data.status == 'pending'
             && !existsAfter(/databases/$(database)/documents/claims/$(itemId + '_' + request.auth.uid))
@@ -450,20 +473,20 @@ service cloud.firestore {
         );
       }
 
-      // Full-resolution photo stored outside feed list docs (never for student_id)
+      // Lazy-loaded full-resolution fallback photos stored outside feed list docs (up to 3, never for student_id)
       match /media/{mediaId} {
-        allow get: if isValidId(itemId) && mediaId == 'full' && isVerifiedUser()
+        allow get: if isValidId(itemId) && mediaId in ['full', 'full_1', 'full_2'] && isVerifiedUser()
           && exists(/databases/$(database)/documents/items/$(itemId))
           && get(/databases/$(database)/documents/items/$(itemId)).data.category != 'student_id';
         allow list: if false;
-        allow create: if isValidId(itemId) && mediaId == 'full' && isVerifiedUser()
+        allow create: if isValidId(itemId) && mediaId in ['full', 'full_1', 'full_2'] && isVerifiedUser()
           && isValidItemMedia(incoming(), itemId)
           && incoming().createdAt == request.time
           && existsAfter(/databases/$(database)/documents/items/$(itemId))
           && getAfter(/databases/$(database)/documents/items/$(itemId)).data.authorId == request.auth.uid
           && getAfter(/databases/$(database)/documents/items/$(itemId)).data.category != 'student_id';
         allow update: if false;
-        allow delete: if isValidId(itemId) && mediaId == 'full' && (
+        allow delete: if isValidId(itemId) && mediaId in ['full', 'full_1', 'full_2'] && (
           isAdmin()
           || (isVerifiedUser() && resource.data.authorId == request.auth.uid)
         );
@@ -486,7 +509,14 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && exists(/databases/$(database)/documents/items/$(itemId))
-        && (isStaffOrAdmin() || get(/databases/$(database)/documents/items/$(itemId)).data.authorId == request.auth.uid);
+        && (
+          isStaffOrAdmin()
+          || get(/databases/$(database)/documents/items/$(itemId)).data.authorId == request.auth.uid
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && incoming().status == get(/databases/$(database)/documents/items/$(itemId)).data.status
+          )
+        );
       allow delete: if isValidId(itemId) && (
         isAdmin()
         || (
@@ -637,6 +667,13 @@ service cloud.firestore {
             isVerifiedUser()
             && exists(/databases/$(database)/documents/claims/$(claimId))
             && get(/databases/$(database)/documents/claims/$(claimId)).data.finderId == request.auth.uid
+            && !existsAfter(/databases/$(database)/documents/claims/$(claimId))
+          )
+          || (
+            isVerifiedUser()
+            && exists(/databases/$(database)/documents/claims/$(claimId))
+            && get(/databases/$(database)/documents/claims/$(claimId)).data.claimantId == request.auth.uid
+            && get(/databases/$(database)/documents/claims/$(claimId)).data.status == 'pending'
             && !existsAfter(/databases/$(database)/documents/claims/$(claimId))
           )
         );
@@ -872,8 +909,15 @@ service cloud.firestore {
         )
       );
       allow delete: if isValidId(notificationId) && (
-        isAdmin() ||
-        (isVerifiedUser() && resource.data.recipientUid == request.auth.uid)
+        isAdmin()
+        || (isVerifiedUser() && resource.data.recipientUid == request.auth.uid)
+        || (
+          isVerifiedUser()
+          && resource.data.type == 'claim_received'
+          && resource.data.fromUid == request.auth.uid
+          && 'claimId' in resource.data
+          && !exists(/databases/$(database)/documents/claims/$(resource.data.claimId))
+        )
       );
     }
 
@@ -884,11 +928,66 @@ service cloud.firestore {
         && data.action in ['custody_confirmed', 'claim_approved', 'claim_rejected', 'item_returned', 'item_deleted', 'role_changed']
         && data.actorId is string && data.actorId == request.auth.uid
         && data.actorRole in ['student', 'staff', 'security', 'admin']
-        && ((data.actorRole == 'admin' && isAdmin()) || (data.actorRole == 'security' && isSecurity()) || data.actorRole in ['student', 'staff'])
+        && (
+          (data.actorRole == 'admin' && isAdmin())
+          || (data.actorRole == 'security' && isSecurity())
+          || (data.actorRole == 'staff' && hasRole('staff'))
+          || data.actorRole == 'student'
+        )
         && data.targetType in ['item', 'claim', 'role']
         && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128
         && data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 240 && !data.summary.matches('.*@.*')
         && data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
+    function canCreateAuditLog(logId, data) {
+      return (
+        isMasterAdmin()
+        && data.action == 'role_changed'
+        && data.targetType == 'role'
+      )
+      || (
+        isStaffOrAdmin()
+        && data.action in ['custody_confirmed', 'item_returned', 'item_deleted']
+        && data.targetType == 'item'
+      )
+      || (
+        isStaffOrAdmin()
+        && data.action in ['claim_approved', 'claim_rejected']
+        && data.targetType == 'claim'
+      )
+      || (
+        data.action == 'claim_approved'
+        && data.targetType == 'claim'
+        && logId == 'claim_approved_' + data.targetId
+        && exists(/databases/$(database)/documents/claims/$(data.targetId))
+        && get(/databases/$(database)/documents/claims/$(data.targetId)).data.finderId == request.auth.uid
+        && get(/databases/$(database)/documents/claims/$(data.targetId)).data.status == 'approved'
+      )
+      || (
+        data.action == 'claim_rejected'
+        && data.targetType == 'claim'
+        && logId in ['claim_rejected_' + data.targetId, 'claim_rejected_' + data.targetId + '_2']
+        && exists(/databases/$(database)/documents/claims/$(data.targetId))
+        && get(/databases/$(database)/documents/claims/$(data.targetId)).data.finderId == request.auth.uid
+        && get(/databases/$(database)/documents/claims/$(data.targetId)).data.status == 'rejected'
+      )
+      || (
+        data.action == 'item_returned'
+        && data.targetType == 'item'
+        && logId == 'item_returned_' + data.targetId
+        && exists(/databases/$(database)/documents/items/$(data.targetId))
+        && get(/databases/$(database)/documents/items/$(data.targetId)).data.authorId == request.auth.uid
+        && get(/databases/$(database)/documents/items/$(data.targetId)).data.status == 'returned'
+      )
+      || (
+        data.action == 'item_deleted'
+        && data.targetType == 'item'
+        && logId == 'item_deleted_' + data.targetId
+        && exists(/databases/$(database)/documents/items/$(data.targetId))
+        && get(/databases/$(database)/documents/items/$(data.targetId)).data.authorId == request.auth.uid
+        && !existsAfter(/databases/$(database)/documents/items/$(data.targetId))
+      );
     }
 
     match /auditLogs/{logId} {
@@ -896,7 +995,7 @@ service cloud.firestore {
       allow list: if isStaffOrAdmin() && request.query.limit <= 50;
       allow create: if isValidId(logId) && isVerifiedUser()
         && isValidAuditLog(incoming())
-        && (isStaffOrAdmin() || incoming().action in ['claim_approved', 'claim_rejected', 'item_returned', 'item_deleted']);
+        && canCreateAuditLog(logId, incoming());
       allow update, delete: if false;
     }
   }

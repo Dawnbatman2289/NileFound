@@ -177,6 +177,10 @@ export function mapDocToCampusItem(docSnap: QueryDocumentSnapshot<DocumentData>)
       : Array.isArray(d.imageUrls)
         ? d.imageUrls.filter((u: unknown): u is string => typeof u === 'string' && u.length > 0).slice(0, 3)
         : undefined,
+    mediaCount:
+      !isStudentId && typeof d.mediaCount === 'number' && Number.isInteger(d.mediaCount) && d.mediaCount >= 1
+        ? Math.min(3, d.mediaCount)
+        : undefined,
     isSensitiveId: d.isSensitiveId || isStudentId,
     verificationQuestion: d.verificationQuestion || undefined,
     reportedByEmailDomain: 'nileuniversity.edu.ng',

@@ -6,6 +6,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import type { QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
 import { RefreshCw, Download, ShieldCheck, Clock } from 'lucide-react';
 import { AuditLogAction, AuditLogEntry } from '../../types/index.ts';
 import { formatRelativeTime } from '../../utils/dateFormatter.ts';
@@ -46,26 +47,54 @@ const FILTER_OPTIONS: Array<{ id: 'all' | AuditLogAction; label: string }> = [
 
 export const AuditLogTab: React.FC<AuditLogTabProps> = ({ isDemoMode }) => {
   const [logs, setLogs] = useState<AuditLogEntry[]>([]);
+  const [cursor, setCursor] = useState<QueryDocumentSnapshot<DocumentData> | undefined>(undefined);
+  const [hasMore, setHasMore] = useState(false);
   const [filter, setFilter] = useState<'all' | AuditLogAction>('all');
   const [isLoading, setIsLoading] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadLogs = useCallback(async () => {
     if (isDemoMode) {
       setLogs([]);
+      setCursor(undefined);
+      setHasMore(false);
       return;
     }
     setIsLoading(true);
     setError(null);
     try {
-      const { fetchAuditLogs } = await import('../../services/firestore/auditLogs.ts');
-      setLogs(await fetchAuditLogs(50));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load audit log.');
+      const { fetchAuditLogsPage } = await import('../../services/firestore/auditLogs.ts');
+      const page = await fetchAuditLogsPage(undefined, 25);
+      setLogs(page.logs);
+      setCursor(page.nextCursor);
+      setHasMore(page.hasMore);
+    } catch {
+      setError('Could not load the audit log. Check your connection and try again.');
     } finally {
       setIsLoading(false);
     }
   }, [isDemoMode]);
+
+  const loadMoreLogs = useCallback(async () => {
+    if (isDemoMode || isLoadingMore || !hasMore || !cursor) return;
+    setIsLoadingMore(true);
+    setError(null);
+    try {
+      const { fetchAuditLogsPage } = await import('../../services/firestore/auditLogs.ts');
+      const page = await fetchAuditLogsPage(cursor, 25);
+      setLogs((prev) => {
+        const seen = new Set(prev.map((entry) => entry.id));
+        return [...prev, ...page.logs.filter((entry) => !seen.has(entry.id))];
+      });
+      setCursor(page.nextCursor);
+      setHasMore(page.hasMore);
+    } catch {
+      setError('Could not load older audit entries. Check your connection and try again.');
+    } finally {
+      setIsLoadingMore(false);
+    }
+  }, [isDemoMode, isLoadingMore, hasMore, cursor]);
 
   useEffect(() => {
     void loadLogs();
@@ -115,7 +144,7 @@ export const AuditLogTab: React.FC<AuditLogTabProps> = ({ isDemoMode }) => {
             type="button"
             disabled={isLoading}
             onClick={() => void loadLogs()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-[10px] border border-[#857C70] dark:border-[#787065] bg-white dark:bg-[#28241F] text-xs font-semibold cursor-pointer disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] rounded-[10px] border border-[#857C70] dark:border-[#787065] bg-white dark:bg-[#28241F] text-xs font-semibold cursor-pointer disabled:opacity-60"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
@@ -124,7 +153,7 @@ export const AuditLogTab: React.FC<AuditLogTabProps> = ({ isDemoMode }) => {
             type="button"
             disabled={filteredLogs.length === 0}
             onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-[10px] bg-[#0F6E6E] hover:bg-[#0C5656] disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] rounded-[10px] bg-[#0F6E6E] hover:bg-[#0C5656] disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Export Log CSV</span>
@@ -132,14 +161,14 @@ export const AuditLogTab: React.FC<AuditLogTabProps> = ({ isDemoMode }) => {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter audit log by action">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Filter audit log by action">
         {FILTER_OPTIONS.map((opt) => (
           <button
             key={opt.id}
             type="button"
             aria-pressed={filter === opt.id}
             onClick={() => setFilter(opt.id)}
-            className={`px-3 py-1.5 min-h-[38px] rounded-[10px] text-xs font-semibold border transition-colors cursor-pointer ${
+            className={`px-3.5 py-2 min-h-[44px] rounded-[10px] text-xs font-semibold border transition-colors cursor-pointer ${
               filter === opt.id
                 ? 'bg-[#0F6E6E] text-white border-[#0F6E6E]'
                 : 'bg-white dark:bg-[#1E1C18] text-[#4A443C] dark:text-[#CEC7BB] border-[#C4BBAF] dark:border-[#3E3931]'
@@ -161,8 +190,17 @@ export const AuditLogTab: React.FC<AuditLogTabProps> = ({ isDemoMode }) => {
           Audit logs are recorded live in Firestore outside Test Mode.
         </div>
       ) : isLoading && logs.length === 0 ? (
-        <div className={`${ADMIN_CARD} p-8 text-center text-sm text-[#5C554C] dark:text-[#A8A095]`}>
-          Loading immutable audit trail…
+        <div role="status" aria-live="polite" className="space-y-2.5">
+          {[0, 1, 2].map((slot) => (
+            <div key={slot} className={`${ADMIN_CARD} p-4 space-y-2.5 animate-pulse`}>
+              <div className="flex items-center gap-2">
+                <div className="h-5 w-24 rounded-full bg-[#EAE3D7] dark:bg-[#28241F]" />
+                <div className="h-4 w-16 rounded bg-[#EAE3D7] dark:bg-[#28241F]" />
+              </div>
+              <div className="h-4 w-3/4 rounded bg-[#EAE3D7] dark:bg-[#28241F]" />
+            </div>
+          ))}
+          <span className="sr-only">Loading audit log entries</span>
         </div>
       ) : filteredLogs.length === 0 ? (
         <div className={`${ADMIN_CARD} p-8 text-center text-sm text-[#5C554C] dark:text-[#A8A095]`}>
@@ -195,6 +233,19 @@ export const AuditLogTab: React.FC<AuditLogTabProps> = ({ isDemoMode }) => {
               </span>
             </article>
           ))}
+
+          {hasMore && (
+            <div className="flex justify-center pt-2">
+              <button
+                type="button"
+                disabled={isLoadingMore}
+                onClick={() => void loadMoreLogs()}
+                className="min-h-[44px] px-5 py-2 rounded-[10px] border border-[#857C70] dark:border-[#787065] bg-white dark:bg-[#1E1C18] hover:bg-[#FAF6EF] dark:hover:bg-[#28241F] text-sm font-medium text-[#1F1B16] dark:text-[#F5F1EA] disabled:opacity-60 cursor-pointer btn-campus"
+              >
+                {isLoadingMore ? 'Loading older entries…' : 'Load more entries'}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

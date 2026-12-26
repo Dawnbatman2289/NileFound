@@ -370,6 +370,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
             compressionProgress={draft.compressionProgress}
             compressionResult={draft.compressionResult}
             compressionResults={draft.compressionResults}
+            photoNotice={draft.photoNotice}
             fileInputRef={fileInputRef}
             onImageChange={draft.handleImageChange}
             onRemoveImage={() => {

@@ -28,6 +28,14 @@ export function getRoleDisplayLabel(role?: UserRole | null, isAdmin?: boolean): 
   return 'Student';
 }
 
+export function resolveAuditActorRole(user?: Pick<User, 'role' | 'isAdmin'> | null): UserRole {
+  if (!user) return 'student';
+  if (user.role === 'admin' || user.isAdmin === true) return 'admin';
+  if (user.role === 'security') return 'security';
+  if (user.role === 'staff') return 'staff';
+  return 'student';
+}
+
 export function getDefaultDepartmentForRole(role?: UserRole | null): string {
   if (role === 'admin') return 'University Administration';
   if (role === 'security') return 'Campus Security & Safety';

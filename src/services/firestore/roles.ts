@@ -18,6 +18,7 @@ import {
   ADMINS, ROLES, STAFF_INVITES, USERS, ROLES_PAGE_SIZE,
   RolesPage, UserRoleRecord, toIsoString, withOfflineRetry,
 } from './helpers.ts';
+import { recordAuditLog } from './auditLogs.ts';
 
 export async function isConfiguredAdmin(uid?: string): Promise<boolean> {
   if (!uid || !db) return false;
@@ -90,14 +91,22 @@ export async function assignUserRoleByEmail(
 
     if (newRole === 'student') {
       batch.delete(doc(db, STAFF_INVITES, email));
+      let targetUid: string | undefined;
       if (!userSnap.empty) {
-        const targetUid = userSnap.docs[0].id;
+        targetUid = userSnap.docs[0].id;
         if (!isMasterAdminUser(targetUid)) {
           batch.delete(doc(db, ADMINS, targetUid));
           batch.delete(doc(db, ROLES, targetUid));
         }
       }
       await batch.commit();
+      void recordAuditLog({
+        action: 'role_changed',
+        actorRole: 'admin',
+        targetType: 'role',
+        targetId: targetUid || email.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128),
+        summary: 'Reset campus account role back to student.',
+      });
       return userSnap.empty ? 'pending' : 'assigned';
     }
 
@@ -106,10 +115,24 @@ export async function assignUserRoleByEmail(
       const targetUid = userSnap.docs[0].id;
       batch.set(doc(db, ROLES, targetUid), { ...payload, updatedAt: serverTimestamp() }, { merge: true });
       await batch.commit();
+      void recordAuditLog({
+        action: 'role_changed',
+        actorRole: 'admin',
+        targetType: 'role',
+        targetId: targetUid,
+        summary: `Assigned ${newRole} role to campus account.`,
+      });
       return 'assigned';
     }
 
     await batch.commit();
+    void recordAuditLog({
+      action: 'role_changed',
+      actorRole: 'admin',
+      targetType: 'role',
+      targetId: email.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128),
+      summary: `Saved pending ${newRole} role invite.`,
+    });
     return 'pending';
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `${STAFF_INVITES}/${email}`);
@@ -132,6 +155,13 @@ export async function revokeStaffRole(
       const inviteKey = normalizedEmail || record.uid;
       if (!inviteKey) return;
       await deleteDoc(doc(db, STAFF_INVITES, inviteKey));
+      void recordAuditLog({
+        action: 'role_changed',
+        actorRole: 'admin',
+        targetType: 'role',
+        targetId: inviteKey.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128),
+        summary: 'Removed pending campus staff invite.',
+      });
       return;
     }
 
@@ -144,6 +174,13 @@ export async function revokeStaffRole(
       batch.delete(doc(db, STAFF_INVITES, normalizedEmail));
     }
     await batch.commit();
+    void recordAuditLog({
+      action: 'role_changed',
+      actorRole: 'admin',
+      targetType: 'role',
+      targetId: (record.uid || normalizedEmail).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128),
+      summary: 'Revoked campus staff or admin access.',
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `${ROLES}/${record.uid}`);
   }

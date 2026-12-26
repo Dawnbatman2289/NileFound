@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Calendar, CheckCircle, Clock, Mail, MapPin, MessageSquare, ShieldCheck, Tag, Trash2, User as UserIcon, X } from 'lucide-react';
+import { Calendar, CheckCircle, ChevronLeft, ChevronRight, Clock, Mail, MapPin, MessageSquare, ShieldCheck, Tag, Trash2, User as UserIcon, X } from 'lucide-react';
 import { CampusItem, ClaimRecord } from '../../types/index.ts';
 import { formatDateDDMMYYYY } from '../../utils/dateFormatter.ts';
 import { isValidDisplayImageUrl } from '../../utils/imageCompressor.ts';
@@ -17,6 +17,7 @@ interface ItemDetailModalProps {
   isDemoMode?: boolean;
   lowDataMode: boolean;
   selectedItemPhoto: string | null;
+  selectedItemPhotos?: string[];
   isLoadingItemPhoto: boolean;
   privateDetails: ItemPrivateDetails;
   isLoadingPrivate: boolean;
@@ -42,6 +43,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
   isDemoMode = false,
   lowDataMode,
   selectedItemPhoto,
+  selectedItemPhotos,
   isLoadingItemPhoto,
   privateDetails,
   isLoadingPrivate,
@@ -61,18 +63,37 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
 }) => {
   const [loadingClaimId, setLoadingClaimId] = useState<string | null>(null);
   const [imgFailed, setImgFailed] = useState(false);
+  const [photoIndex, setPhotoIndex] = useState(0);
   const pointerDownOnBackdropRef = useRef(false);
   const itemClaims = claims.filter((c) => c.itemId === selectedItem.id);
   const canModerate = canStaffModerateItem(isAdmin, selectedItem.holdingLocation);
 
+  const galleryUrls = useMemo(() => {
+    if (selectedItem.category === 'student_id') return [];
+    const fromItem = (selectedItem.imageUrls ?? []).filter((u) => isValidDisplayImageUrl(u));
+    if (fromItem.length > 0) return fromItem.slice(0, 3);
+    const fromFetched = (selectedItemPhotos ?? []).filter((u) => isValidDisplayImageUrl(u));
+    if (fromFetched.length > 0) return fromFetched.slice(0, 3);
+    if (selectedItemPhoto && isValidDisplayImageUrl(selectedItemPhoto)) return [selectedItemPhoto];
+    return [];
+  }, [selectedItem.category, selectedItem.imageUrls, selectedItemPhotos, selectedItemPhoto]);
+
+  const safeIndex = galleryUrls.length > 0 ? Math.min(photoIndex, galleryUrls.length - 1) : 0;
+  const activePhotoUrl = galleryUrls[safeIndex] || null;
+
+  useEffect(() => {
+    setPhotoIndex(0);
+    setImgFailed(false);
+  }, [selectedItem.id]);
+
   useEffect(() => {
     setImgFailed(false);
-  }, [selectedItem.id, selectedItemPhoto]);
+  }, [activePhotoUrl]);
 
   const hasValidPhoto = Boolean(
-    selectedItemPhoto &&
+    activePhotoUrl &&
     !imgFailed &&
-    isValidDisplayImageUrl(selectedItemPhoto)
+    isValidDisplayImageUrl(activePhotoUrl)
   );
 
   return createPortal(
@@ -116,15 +137,21 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
             <div className="bg-[#E7F3F3] dark:bg-[#0D2D2D] border border-[#0F6E6E]/25 text-[#0F6E6E] dark:text-[#199595] rounded-[10px] p-3 text-sm">
               Low-Data mode active. Full photo download skipped.
             </div>
-          ) : isLoadingItemPhoto ? (
-            <div className="h-44 rounded-[10px] bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931] flex items-center justify-center text-[#5C554C] dark:text-[#A8A095]">
-              Loading full-resolution photo…
+          ) : isLoadingItemPhoto && galleryUrls.length === 0 ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="h-44 rounded-[10px] bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931] p-4 flex flex-col justify-between animate-pulse"
+            >
+              <div className="h-28 rounded-[8px] bg-[#EAE3D7] dark:bg-[#28241F]" />
+              <div className="h-3 w-28 rounded bg-[#EAE3D7] dark:bg-[#28241F]" />
+              <span className="sr-only">Loading full-resolution photo</span>
             </div>
-          ) : hasValidPhoto && selectedItemPhoto ? (
-            <div className="rounded-[10px] overflow-hidden bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931]">
+          ) : hasValidPhoto && activePhotoUrl ? (
+            <div className="relative rounded-[10px] overflow-hidden bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931]">
               <img
-                src={selectedItemPhoto}
-                alt={selectedItem.title}
+                src={activePhotoUrl}
+                alt={`${selectedItem.title}${galleryUrls.length > 1 ? ` (photo ${safeIndex + 1} of ${galleryUrls.length})` : ''}`}
                 className="w-full max-h-96 object-contain mx-auto"
                 loading="lazy"
                 decoding="async"
@@ -135,6 +162,29 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                 }}
                 onError={() => setImgFailed(true)}
               />
+              {galleryUrls.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Previous photo"
+                    onClick={() => setPhotoIndex((prev) => (prev - 1 + galleryUrls.length) % galleryUrls.length)}
+                    className="absolute left-2 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] rounded-full bg-black/60 text-white hover:bg-black/80 flex items-center justify-center cursor-pointer"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next photo"
+                    onClick={() => setPhotoIndex((prev) => (prev + 1) % galleryUrls.length)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] rounded-full bg-black/60 text-white hover:bg-black/80 flex items-center justify-center cursor-pointer"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                  <span className="absolute bottom-2 right-2 px-2.5 py-0.5 rounded-full bg-black/65 text-white text-xs font-semibold">
+                    {safeIndex + 1} / {galleryUrls.length}
+                  </span>
+                </>
+              )}
             </div>
           ) : null}
 

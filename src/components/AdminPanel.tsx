@@ -36,6 +36,7 @@ interface AdminPanelProps {
   onLoadMoreClaims?: () => Promise<void> | void;
   onFetchClaimPrivateDetails?: (itemId: string, claimId: string) => Promise<void>;
   onFetchFullPhoto?: (itemId: string) => Promise<string | null>;
+  onFetchFullPhotos?: (itemId: string) => Promise<string[]>;
   onLoadAll?: () => Promise<CampusItem[] | null | void>;
   onUpdateItemStatus: (itemId: string, status: CampusItem['status']) => Promise<boolean> | void;
   onConfirmCustody?: (itemId: string) => Promise<boolean> | void;
@@ -71,6 +72,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
     lowDataMode: Boolean(props.lowDataMode),
     hasMoreItems: Boolean(props.hasMoreItems),
     onFetchFullPhoto: props.onFetchFullPhoto,
+    onFetchFullPhotos: props.onFetchFullPhotos,
     onLoadAll: props.onLoadAll,
   });
 
@@ -199,6 +201,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
           isDemoMode={Boolean(props.isDemoMode)}
           lowDataMode={Boolean(props.lowDataMode)}
           selectedItemPhoto={desk.selectedItemPhoto}
+          selectedItemPhotos={desk.selectedItemPhotos}
           isLoadingItemPhoto={desk.isLoadingItemPhoto}
           privateDetails={desk.privateDetails}
           isLoadingPrivate={desk.isLoadingPrivate}

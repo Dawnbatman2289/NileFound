@@ -49,7 +49,7 @@ export const AppModals: React.FC = () => {
 
   const [fetchedSharedItem, setFetchedSharedItem] = useState<CampusItem | null>(null);
   const [sharedItemMissing, setSharedItemMissing] = useState(false);
-  const [sharedPhotoUrl, setSharedPhotoUrl] = useState<string | null>(null);
+  const [sharedPhotoUrls, setSharedPhotoUrls] = useState<string[]>([]);
   const [loadingSharedPhoto, setLoadingSharedPhoto] = useState(false);
   const [sharedPhotoError, setSharedPhotoError] = useState<string | null>(null);
 
@@ -93,15 +93,31 @@ export const AppModals: React.FC = () => {
   }, [sharedItemId, authSession.currentUser, authSession.isDemoMode, inMemorySharedItem]);
 
   useEffect(() => {
-    const hasPhoto = Boolean(resolvedSharedItem?.imageUrl || resolvedSharedItem?.thumbUrl);
+    const hasPhoto = Boolean(
+      resolvedSharedItem?.imageUrls?.length ||
+      resolvedSharedItem?.imageUrl ||
+      resolvedSharedItem?.thumbUrl ||
+      resolvedSharedItem?.mediaCount
+    );
     if (!resolvedSharedItem || lowDataMode || resolvedSharedItem.category === 'student_id' || !hasPhoto) {
-      setSharedPhotoUrl(null);
+      setSharedPhotoUrls([]);
       setLoadingSharedPhoto(false);
       setSharedPhotoError(null);
       return;
     }
+    if (resolvedSharedItem.imageUrls && resolvedSharedItem.imageUrls.length > 0) {
+      setSharedPhotoUrls(resolvedSharedItem.imageUrls);
+      setLoadingSharedPhoto(false);
+      setSharedPhotoError(null);
+      return;
+    }
+    const fallbackList = resolvedSharedItem.imageUrl
+      ? [resolvedSharedItem.imageUrl]
+      : resolvedSharedItem.thumbUrl
+      ? [resolvedSharedItem.thumbUrl]
+      : [];
     if (authSession.isDemoMode) {
-      setSharedPhotoUrl(resolvedSharedItem.imageUrl || resolvedSharedItem.thumbUrl || null);
+      setSharedPhotoUrls(fallbackList);
       setLoadingSharedPhoto(false);
       setSharedPhotoError(null);
       return;
@@ -110,12 +126,15 @@ export const AppModals: React.FC = () => {
     setLoadingSharedPhoto(true);
     setSharedPhotoError(null);
     itemsFeed
-      .handleFetchFullPhoto(resolvedSharedItem.id)
-      .then((url) => {
-        if (active) setSharedPhotoUrl(url);
+      .handleFetchFullPhotos(resolvedSharedItem.id)
+      .then((urls) => {
+        if (active) setSharedPhotoUrls(urls.length > 0 ? urls : fallbackList);
       })
       .catch((err) => {
-        if (active) setSharedPhotoError(err instanceof Error ? err.message : 'Could not load photo.');
+        if (active) {
+          setSharedPhotoError(err instanceof Error ? err.message : 'Could not load photos.');
+          setSharedPhotoUrls(fallbackList);
+        }
       })
       .finally(() => {
         if (active) setLoadingSharedPhoto(false);
@@ -123,7 +142,7 @@ export const AppModals: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [resolvedSharedItem, lowDataMode, authSession.isDemoMode, itemsFeed.handleFetchFullPhoto]);
+  }, [resolvedSharedItem, lowDataMode, authSession.isDemoMode, itemsFeed.handleFetchFullPhotos]);
 
   const sharedExistingClaim = resolvedSharedItem && authSession.currentUser
     ? claimsState.claims.find(
@@ -154,7 +173,8 @@ export const AppModals: React.FC = () => {
         <FeedDetailModal
           detailItem={resolvedSharedItem}
           lowDataMode={lowDataMode}
-          detailPhotoUrl={sharedPhotoUrl}
+          detailPhotoUrl={sharedPhotoUrls[0] ?? null}
+          detailPhotoUrls={sharedPhotoUrls}
           isLoadingDetailPhoto={loadingSharedPhoto}
           detailPhotoError={sharedPhotoError}
           canClaim={canClaimSharedItem}

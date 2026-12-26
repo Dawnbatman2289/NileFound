@@ -19,6 +19,8 @@
         "verificationQuestion": { "type": "string", "maxLength": 300 },
         "thumbUrl": { "type": "string", "maxLength": 4200 },
         "imageUrl": { "type": "string", "maxLength": 2048 },
+        "imageUrls": { "type": "array", "description": "Up to 3 project-bucket Storage photo HTTPS URLs." },
+        "mediaCount": { "type": "integer", "description": "Number of lazy-loaded Firestore fallback photo subdocs (1 to 3)." },
         "isSensitiveId": { "type": "boolean" },
         "pendingClaimCount": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -70,7 +72,7 @@
     },
     "ItemMedia": {
       "title": "ItemMedia",
-      "description": "Legacy full-resolution photo document stored outside feed list docs (never for student_id).",
+      "description": "Lazy-loaded compressed photo subdocuments (full, full_1, full_2) stored outside feed list docs (never for student_id).",
       "type": "object",
       "properties": {
         "itemId": { "type": "string", "maxLength": 128 },
@@ -193,6 +195,21 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["senderId", "senderRole", "text", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable append-only Campus Security & Admin audit trail without PII.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "enum": ["custody_confirmed", "claim_approved", "claim_rejected", "item_returned", "item_deleted", "role_changed"] },
+        "actorId": { "type": "string", "maxLength": 128 },
+        "actorRole": { "type": "string", "enum": ["student", "staff", "security", "admin"] },
+        "targetType": { "type": "string", "enum": ["item", "claim", "role"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 2, "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "actorId", "actorRole", "targetType", "targetId", "summary", "createdAt"]
     }
   },
   "firestore": {
@@ -247,6 +264,10 @@
     "/notifications/{notificationId}": {
       "schema": "Notification",
       "description": "Recipient-scoped notifications."
+    },
+    "/auditLogs/{logId}": {
+      "schema": "AuditLog",
+      "description": "Append-only campus moderation, custody, handover, deletion, and role-change audit trail."
     }
   }
 }

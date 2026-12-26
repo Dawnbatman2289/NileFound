@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   calculateScaledDimensions,
+  FALLBACK_MEDIA_DOC_IDS,
   isSupportedImageFile,
   isValidDisplayImageUrl,
   isValidImageDataUrl,
@@ -87,6 +88,7 @@ test('Storage URL references keep Firestore feed item documents lightweight', ()
 });
 
 test('Firestore fallback bounds stay within firestore.rules and detects unavailable Storage errors', () => {
+  assert.deepEqual([...FALLBACK_MEDIA_DOC_IDS], ['full', 'full_1', 'full_2']);
   assert.ok(MAX_THUMB_DATA_URL_CHARS <= 4200);
   assert.ok(MAX_FIRESTORE_DATA_URL_CHARS <= 140000);
   assert.equal(isStorageUnavailableError({ code: 'storage/unknown' }), true);

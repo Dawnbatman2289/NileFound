@@ -11,7 +11,7 @@ import {
   Query, QueryDocumentSnapshot, DocumentData, Unsubscribe,
 } from 'firebase/firestore';
 import { db, auth, handleFirestoreError, OperationType } from '../../lib/firebase.ts';
-import { CampusItem, ItemCategory, ItemType, User } from '../../types/index.ts';
+import { CampusItem, ItemCategory, ItemType, User, UserRole } from '../../types/index.ts';
 import { canUserModerate } from '../../utils/admin.ts';
 import { normalizeNileEmail, resolveDisplayName } from '../../utils/authValidation.ts';
 import { normalizeCustomLocation } from '../../config/locations.ts';
@@ -21,9 +21,14 @@ import {
   assertFirestoreReady, mapDocToCampusItem, toIsoString, withOfflineRetry,
 } from './helpers.ts';
 import { fetchUserRole } from './roles.ts';
-import { encodePhotoForFirestoreFallback, isValidStorageImageUrl } from '../../utils/imageCompressor.ts';
+import {
+  encodePhotosForFirestoreFallback,
+  FALLBACK_MEDIA_DOC_IDS,
+  isValidStorageImageUrl,
+} from '../../utils/imageCompressor.ts';
 import { planItemDeleteBatches } from '../../utils/claimDecision.ts';
 import { getSanitizedPublicTitle } from '../../utils/shareLinks.ts';
+import { sanitizeAuditSummary } from './auditLogs.ts';
 
 const PUBLIC_PREVIEWS = 'publicPreviews';
 
@@ -70,6 +75,59 @@ export async function fetchItemById(itemId: string): Promise<CampusItem | null> 
     return mapDocToCampusItem(snap);
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, `${ITEMS}/${itemId}`);
+  }
+}
+
+export async function fetchUserAuthoredItems(authorId: string, maxResults = 50): Promise<CampusItem[]> {
+  if (!authorId) return [];
+  try {
+    assertFirestoreReady();
+    const safeLimit = Math.min(Math.max(1, maxResults), 50);
+    const q = query(
+      collection(db, ITEMS),
+      where('authorId', '==', authorId),
+      orderBy('createdAt', 'desc'),
+      limit(safeLimit)
+    );
+    const snap = await withOfflineRetry(() => getDocs(q));
+    return snap.docs.map(mapDocToCampusItem);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, ITEMS);
+  }
+}
+
+export async function fetchItemsByIds(itemIds: string[]): Promise<CampusItem[]> {
+  const uniqueIds = Array.from(new Set(itemIds.filter(Boolean))).slice(0, 50);
+  if (uniqueIds.length === 0) return [];
+  try {
+    assertFirestoreReady();
+    const results = await Promise.allSettled(
+      uniqueIds.map((id) => withOfflineRetry(() => getDoc(doc(db, ITEMS, id))))
+    );
+    const items: CampusItem[] = [];
+    for (const res of results) {
+      if (res.status === 'fulfilled' && res.value.exists()) {
+        items.push(mapDocToCampusItem(res.value));
+      }
+    }
+    return items;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, ITEMS);
+  }
+}
+
+export async function syncPublicPreviewStatus(
+  itemId: string,
+  status: CampusItem['status']
+): Promise<void> {
+  if (!itemId || !db) return;
+  try {
+    await updateDoc(doc(db, PUBLIC_PREVIEWS, itemId), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Best-effort sync; legacy items without a publicPreview doc should never break status updates.
   }
 }
 
@@ -150,22 +208,53 @@ export async function fetchMatchCandidatesFromFirestore(
   }
 }
 
+export async function fetchItemFullPhotos(
+  itemId: string,
+  lowDataMode = false,
+  existingImageUrls?: string[],
+  existingImageUrl?: string,
+  mediaCount?: number
+): Promise<string[]> {
+  if (lowDataMode) return [];
+  const validStorageList = (existingImageUrls ?? [])
+    .filter((u) => isValidStorageImageUrl(u))
+    .slice(0, FALLBACK_MEDIA_DOC_IDS.length);
+  if (validStorageList.length > 0) {
+    return validStorageList;
+  }
+  if (existingImageUrl && isValidStorageImageUrl(existingImageUrl)) {
+    return [existingImageUrl];
+  }
+
+  const slotCount = Math.min(FALLBACK_MEDIA_DOC_IDS.length, Math.max(1, mediaCount || 1));
+  const slots = FALLBACK_MEDIA_DOC_IDS.slice(0, slotCount);
+  try {
+    const snaps = await Promise.all(
+      slots.map((slotId) => withOfflineRetry(() => getDoc(doc(db, ITEMS, itemId, 'media', slotId))))
+    );
+    const urls: string[] = [];
+    for (const snap of snaps) {
+      if (snap.exists()) {
+        const dataUrl = snap.data().dataUrl;
+        if (typeof dataUrl === 'string' && dataUrl.length > 0) {
+          urls.push(dataUrl);
+        }
+      }
+    }
+    return urls;
+  } catch (error) {
+    reportError(`fetchItemFullPhotos(${itemId})`, error);
+    throw new Error('Could not load full photo. Check your connection and try again.');
+  }
+}
+
 export async function fetchItemFullPhoto(
   itemId: string,
   lowDataMode = false,
   existingImageUrl?: string
 ): Promise<string | null> {
-  if (lowDataMode) return null;
-  if (existingImageUrl && isValidStorageImageUrl(existingImageUrl)) {
-    return existingImageUrl;
-  }
-  try {
-    const snap = await withOfflineRetry(() => getDoc(doc(db, ITEMS, itemId, 'media', 'full')));
-    return snap.exists() ? (snap.data().dataUrl || null) : null;
-  } catch (error) {
-    reportError(`fetchItemFullPhoto(${itemId})`, error);
-    throw new Error('Could not load full photo. Check your connection and try again.');
-  }
+  const photos = await fetchItemFullPhotos(itemId, lowDataMode, undefined, existingImageUrl, 1);
+  return photos[0] ?? null;
 }
 
 export interface SavedItemResult {
@@ -173,6 +262,7 @@ export interface SavedItemResult {
   imageUrl?: string;
   imageUrls?: string[];
   thumbUrl?: string;
+  mediaCount?: number;
 }
 
 export async function saveItemToFirestore(item: CampusItem, user?: User | null): Promise<SavedItemResult> {
@@ -198,14 +288,13 @@ export async function saveItemToFirestore(item: CampusItem, user?: User | null):
       : item.photoFile
         ? [item.photoFile]
         : []
-  ).slice(0, 3);
-  const primaryPhotoFile = photoFilesToUpload[0];
+  ).slice(0, FALLBACK_MEDIA_DOC_IDS.length);
 
   let uploaded: {
     imageUrl?: string;
     imageUrls?: string[];
     thumbUrl?: string;
-    mediaDataUrl?: string;
+    mediaDataUrls: string[];
     uploadedPaths: string[];
   } = {
     imageUrl: !isStudentId && isValidStorageImageUrl(item.imageUrl) ? item.imageUrl : undefined,
@@ -214,18 +303,20 @@ export async function saveItemToFirestore(item: CampusItem, user?: User | null):
         ? item.imageUrls.filter((u) => isValidStorageImageUrl(u)).slice(0, 3)
         : undefined,
     thumbUrl: !isStudentId && isValidStorageImageUrl(item.thumbUrl) ? item.thumbUrl : undefined,
+    mediaDataUrls: [],
     uploadedPaths: [],
   };
 
   if (!isStudentId && (photoFilesToUpload.length > 0 || item.thumbFile)) {
     const saveFallback = async () => {
-      // Firestore fallback intentionally stays capped at 1 photo to protect mobile data & document size limits.
-      const fallback = await encodePhotoForFirestoreFallback(primaryPhotoFile, item.thumbFile);
+      // Save up to 3 compressed photos in separate lazy-loaded media subdocs (full, full_1, full_2)
+      // so feed list docs remain lightweight while all 3 photos work on Firebase Starter Tier.
+      const fallback = await encodePhotosForFirestoreFallback(photoFilesToUpload, item.thumbFile);
       return {
         imageUrl: undefined,
         imageUrls: undefined,
         thumbUrl: fallback.thumbUrl,
-        mediaDataUrl: fallback.mediaDataUrl,
+        mediaDataUrls: fallback.mediaDataUrls,
         uploadedPaths: [] as string[],
       };
     };
@@ -235,18 +326,19 @@ export async function saveItemToFirestore(item: CampusItem, user?: User | null):
     } else {
       const storageMod = await import('../storage/itemPhotos.ts');
       try {
-        uploaded = await storageMod.uploadItemPhotosToStorage({
+        const res = await storageMod.uploadItemPhotosToStorage({
           itemId: itemRef.id,
           authorId: uid,
           photoFiles: photoFilesToUpload,
           thumbFile: item.thumbFile,
         });
+        uploaded = { ...res, mediaDataUrls: [] };
       } catch (uploadError: unknown) {
         if (!storageMod.isStorageUnavailableError(uploadError)) {
           throw uploadError;
         }
         storageUnavailableForSession = true;
-        console.warn('[NileFound] Cloud Storage unavailable; saving compressed photo in Firestore:', uploadError);
+        console.warn('[NileFound] Cloud Storage unavailable; saving compressed photos in Firestore:', uploadError);
         uploaded = await saveFallback();
       }
     }
@@ -269,6 +361,7 @@ export async function saveItemToFirestore(item: CampusItem, user?: User | null):
     ...(!isStudentId && uploaded.thumbUrl && { thumbUrl: uploaded.thumbUrl }),
     ...(!isStudentId && uploaded.imageUrl && { imageUrl: uploaded.imageUrl }),
     ...(!isStudentId && uploaded.imageUrls && uploaded.imageUrls.length > 0 && { imageUrls: uploaded.imageUrls }),
+    ...(!isStudentId && uploaded.mediaDataUrls.length > 0 && { mediaCount: uploaded.mediaDataUrls.length }),
     ...(item.verificationQuestion?.trim() && { verificationQuestion: item.verificationQuestion.trim().slice(0, 300) }),
     ...((isStudentId || item.isSensitiveId !== undefined) && { isSensitiveId: isStudentId ? true : item.isSensitiveId }),
   };
@@ -298,12 +391,16 @@ export async function saveItemToFirestore(item: CampusItem, user?: User | null):
       authorEmail: email.slice(0, 100),
       createdAt: serverTimestamp(),
     });
-    if (!isStudentId && uploaded.mediaDataUrl) {
-      batch.set(doc(db, ITEMS, itemRef.id, 'media', 'full'), {
-        itemId: itemRef.id,
-        authorId: uid,
-        dataUrl: uploaded.mediaDataUrl,
-        createdAt: serverTimestamp(),
+    if (!isStudentId && uploaded.mediaDataUrls.length > 0) {
+      uploaded.mediaDataUrls.forEach((dataUrl, idx) => {
+        const slotId = FALLBACK_MEDIA_DOC_IDS[idx];
+        if (!slotId) return;
+        batch.set(doc(db, ITEMS, itemRef.id, 'media', slotId), {
+          itemId: itemRef.id,
+          authorId: uid,
+          dataUrl,
+          createdAt: serverTimestamp(),
+        });
       });
     }
     if (item.verificationAnswer && item.type === 'found') {
@@ -320,6 +417,7 @@ export async function saveItemToFirestore(item: CampusItem, user?: User | null):
       imageUrl: uploaded.imageUrl,
       imageUrls: uploaded.imageUrls,
       thumbUrl: uploaded.thumbUrl,
+      mediaCount: uploaded.mediaDataUrls.length > 0 ? uploaded.mediaDataUrls.length : undefined,
     };
   } catch (error) {
     if (uploaded.uploadedPaths.length > 0) {
@@ -522,7 +620,11 @@ async function fetchAllPaginatedDocs(baseQuery: Query<DocumentData>): Promise<Qu
 
 export interface DeleteItemOptions {
   isAdmin?: boolean;
-  item?: Pick<CampusItem, 'type' | 'category' | 'imageUrl' | 'thumbUrl'> & { authorId?: string };
+  item?: Pick<CampusItem, 'type' | 'category' | 'imageUrl' | 'thumbUrl' | 'mediaCount'> & { authorId?: string };
+  auditLog?: {
+    actorRole: UserRole;
+    summary: string;
+  };
 }
 
 export async function deleteItemFromFirestore(itemId: string, options?: DeleteItemOptions): Promise<void> {
@@ -545,6 +647,7 @@ export async function deleteItemFromFirestore(itemId: string, options?: DeleteIt
           category: d.category,
           imageUrl: d.imageUrl,
           thumbUrl: d.thumbUrl,
+          mediaCount: typeof d.mediaCount === 'number' ? d.mediaCount : undefined,
           authorId: typeof d.authorId === 'string' ? d.authorId : undefined,
         };
       }
@@ -578,19 +681,19 @@ export async function deleteItemFromFirestore(itemId: string, options?: DeleteIt
       })
     );
 
-    const mediaRef = doc(db, ITEMS, itemId, 'media', 'full');
+    const mediaRefs = FALLBACK_MEDIA_DOC_IDS.map((slotId) => doc(db, ITEMS, itemId, 'media', slotId));
     const privateDetailsRef = doc(db, ITEMS, itemId, 'private', 'details');
     const secretRef = doc(db, ITEMS, itemId, 'secrets', 'verification');
 
     const hasLegacyMedia =
       !itemMeta ||
       (itemMeta.category !== 'student_id' &&
-        Boolean(itemMeta.thumbUrl) &&
+        (Boolean(itemMeta.mediaCount) || Boolean(itemMeta.thumbUrl)) &&
         !isValidStorageImageUrl(itemMeta.imageUrl));
     const candidateSubdocRefs = [
       privateDetailsRef,
       ...(isFoundItem ? [secretRef] : []),
-      ...(hasLegacyMedia ? [mediaRef] : []),
+      ...(hasLegacyMedia ? mediaRefs : []),
     ];
 
     let subdocRefs = candidateSubdocRefs;
@@ -606,9 +709,22 @@ export async function deleteItemFromFirestore(itemId: string, options?: DeleteIt
       claimGroups,
       [...subdocRefs, ...privateClaimsDocs.map((d) => d.ref), publicPreviewRef, itemRef]
     );
-    for (const refsChunk of batches) {
+    for (let i = 0; i < batches.length; i += 1) {
+      const refsChunk = batches[i];
       const batch = writeBatch(db);
       refsChunk.forEach((ref) => batch.delete(ref));
+      // Write the immutable item_deleted audit log atomically in the batch that deletes itemRef.
+      if (i === batches.length - 1 && options?.auditLog && uid) {
+        batch.set(doc(db, 'auditLogs', `item_deleted_${itemId}`), {
+          action: 'item_deleted',
+          actorId: uid,
+          actorRole: options.auditLog.actorRole,
+          targetType: 'item',
+          targetId: itemId.slice(0, 128),
+          summary: sanitizeAuditSummary(options.auditLog.summary),
+          createdAt: serverTimestamp(),
+        });
+      }
       await batch.commit();
     }
 

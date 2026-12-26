@@ -20,6 +20,7 @@ interface UseAdminPanelOptions {
   lowDataMode: boolean;
   hasMoreItems: boolean;
   onFetchFullPhoto?: (itemId: string) => Promise<string | null>;
+  onFetchFullPhotos?: (itemId: string) => Promise<string[]>;
   onLoadAll?: () => Promise<CampusItem[] | null | void>;
 }
 
@@ -32,12 +33,13 @@ export function useAdminPanel({
   lowDataMode,
   hasMoreItems,
   onFetchFullPhoto,
+  onFetchFullPhotos,
   onLoadAll,
 }: UseAdminPanelOptions) {
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedItem, setSelectedItem] = useState<CampusItem | null>(null);
-  const [selectedItemPhoto, setSelectedItemPhoto] = useState<string | null>(null);
+  const [selectedItemPhotos, setSelectedItemPhotos] = useState<string[]>([]);
   const [isLoadingItemPhoto, setIsLoadingItemPhoto] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<CampusItem | null>(null);
   const [privateDetails, setPrivateDetails] = useState<ItemPrivateDetails>({});
@@ -138,7 +140,7 @@ export function useAdminPanel({
     const current = activeSelectedItemRef.current;
     if (!selectedItemId || !current) {
       setPrivateDetails({});
-      setSelectedItemPhoto(null);
+      setSelectedItemPhotos([]);
       setIsLoadingItemPhoto(false);
       return;
     }
@@ -161,24 +163,44 @@ export function useAdminPanel({
         .finally(() => { if (!cancelled) setIsLoadingPrivate(false); });
     }
 
+    const fallbackList = current.imageUrl
+      ? [current.imageUrl]
+      : current.thumbUrl
+      ? [current.thumbUrl]
+      : [];
+
     if (lowDataMode || current.category === 'student_id') {
-      setSelectedItemPhoto(null);
-    } else if (current.imageUrl) {
-      setSelectedItemPhoto(current.imageUrl);
-    } else if (current.thumbUrl && onFetchFullPhoto && !isDemoMode) {
-      setIsLoadingItemPhoto(true);
-      onFetchFullPhoto(selectedItemId)
-        .then((fullUrl) => { if (!cancelled) setSelectedItemPhoto(fullUrl || current.thumbUrl || null); })
-        .catch((err) => {
-          reportError('Admin fetch full photo failed', err);
-          if (!cancelled) setSelectedItemPhoto(current.thumbUrl || null);
-        })
-        .finally(() => { if (!cancelled) setIsLoadingItemPhoto(false); });
+      setSelectedItemPhotos([]);
+      setIsLoadingItemPhoto(false);
+    } else if (current.imageUrls && current.imageUrls.length > 0) {
+      setSelectedItemPhotos(current.imageUrls);
+      setIsLoadingItemPhoto(false);
+    } else if (!isDemoMode && (current.thumbUrl || current.mediaCount) && (onFetchFullPhotos || onFetchFullPhoto)) {
+      const needsMultiFetch = !current.imageUrl || (current.mediaCount ?? 0) > 1;
+      if (!needsMultiFetch) {
+        setSelectedItemPhotos(fallbackList);
+        setIsLoadingItemPhoto(false);
+      } else {
+        setIsLoadingItemPhoto(true);
+        const fetcher = onFetchFullPhotos
+          ? onFetchFullPhotos(selectedItemId)
+          : onFetchFullPhoto!(selectedItemId).then((url) => (url ? [url] : []));
+        fetcher
+          .then((urls) => {
+            if (!cancelled) setSelectedItemPhotos(urls.length > 0 ? urls : fallbackList);
+          })
+          .catch((err) => {
+            reportError('Admin fetch full photo failed', err);
+            if (!cancelled) setSelectedItemPhotos(fallbackList);
+          })
+          .finally(() => { if (!cancelled) setIsLoadingItemPhoto(false); });
+      }
     } else {
-      setSelectedItemPhoto(current.thumbUrl || null);
+      setSelectedItemPhotos(fallbackList);
+      setIsLoadingItemPhoto(false);
     }
     return () => { cancelled = true; };
-  }, [selectedItemId, lowDataMode, onFetchFullPhoto, isDemoMode]);
+  }, [selectedItemId, lowDataMode, onFetchFullPhoto, onFetchFullPhotos, isDemoMode]);
 
   const exportAuditLogCsv = useCallback(async () => {
     setIsExportingCsv(true);
@@ -226,7 +248,9 @@ export function useAdminPanel({
   return {
     actionNotice, actionError,
     selectedItem: activeSelectedItem, setSelectedItem,
-    selectedItemPhoto, isLoadingItemPhoto,
+    selectedItemPhoto: selectedItemPhotos[0] ?? null,
+    selectedItemPhotos,
+    isLoadingItemPhoto,
     pendingDelete, setPendingDelete,
     privateDetails, isLoadingPrivate,
     serverCounts, isExportingCsv, isMasterOwner,

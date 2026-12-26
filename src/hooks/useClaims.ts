@@ -10,7 +10,7 @@ import { CampusItem, ClaimRecord, User } from '../types/index.ts';
 import { readJson, safeSetStorage } from '../utils/storage.ts';
 import { reportError } from '../components/ErrorBoundary.tsx';
 import { auth } from '../lib/firebaseAuth.ts';
-import { canUserModerate } from '../utils/admin.ts';
+import { canUserModerate, resolveAuditActorRole } from '../utils/admin.ts';
 import type { DispatchNotificationFn } from './useNotifications.ts';
 import { claimsReducer, patchCampusItemList, type ClaimsState } from './reducers.ts';
 import { attachAsyncSubscription } from '../utils/subscriptionLifecycle.ts';
@@ -258,10 +258,11 @@ export function useClaims({
         patchItemLists(itemId, 'verified');
 
         if (!isDemoMode) {
-          const actorRole = currentUser?.role || 'student';
+          const actorRole = resolveAuditActorRole(currentUser);
           import('../services/firestore/auditLogs.ts')
             .then(({ recordAuditLog }) =>
               recordAuditLog({
+                docId: `claim_approved_${claimId}`,
                 action: 'claim_approved',
                 actorRole,
                 targetType: 'claim',
@@ -315,10 +316,11 @@ export function useClaims({
         patchItemLists(claim.itemId, nextItemStatus);
 
         if (!isDemoMode) {
-          const actorRole = currentUser?.role || 'student';
+          const actorRole = resolveAuditActorRole(currentUser);
           import('../services/firestore/auditLogs.ts')
             .then(({ recordAuditLog }) =>
               recordAuditLog({
+                docId: claim.resubmitted ? `claim_rejected_${claimId}_2` : `claim_rejected_${claimId}`,
                 action: 'claim_rejected',
                 actorRole,
                 targetType: 'claim',
@@ -357,17 +359,17 @@ export function useClaims({
         if (claim && claim.status !== 'pending') {
           throw new Error('Only pending claims can be withdrawn.');
         }
-        if (!isDemoMode) {
-          const { withdrawClaimInFirestore } = await import('../services/firestore/claims.ts');
-          await withdrawClaimInFirestore(claimId, itemId);
-        }
-        const remainingPendingForItem = claimsRef.current.some(
+        const remainingPendingLocally = claimsRef.current.some(
           (c) => c.itemId === itemId && c.id !== claimId && c.status === 'pending'
         );
-        setClaims((prev) => prev.filter((c) => c.id !== claimId));
-        if (!remainingPendingForItem) {
-          patchItemLists(itemId, 'open');
+        let nextItemStatus: 'open' | 'claim_requested' = remainingPendingLocally ? 'claim_requested' : 'open';
+        if (!isDemoMode) {
+          const { withdrawClaimInFirestore } = await import('../services/firestore/claims.ts');
+          const result = await withdrawClaimInFirestore(claimId, itemId);
+          nextItemStatus = result.nextItemStatus;
         }
+        setClaims((prev) => prev.filter((c) => c.id !== claimId));
+        patchItemLists(itemId, nextItemStatus);
         return true;
       } catch (err) {
         reportError('handleWithdrawClaim failed', err);

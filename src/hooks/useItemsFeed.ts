@@ -14,8 +14,10 @@ import {
   expireOldItems,
   findItemsNeedingExpiryPersistence,
   markItemsPersistedExpired,
+  resolveAuditActorRole,
 } from '../utils/admin.ts';
 import { findMatchingItems, isWithinMatchingWindow } from '../utils/matching.ts';
+import { encodePhotosForFirestoreFallback } from '../utils/imageCompressor.ts';
 import { readJson, safeSetStorage } from '../utils/storage.ts';
 import { reportError } from '../components/ErrorBoundary.tsx';
 import { auth } from '../lib/firebaseAuth.ts';
@@ -227,6 +229,21 @@ export function useItemsFeed({
     [lowDataMode]
   );
 
+  const handleFetchFullPhotos = useCallback(
+    async (itemId: string): Promise<string[]> => {
+      const existing = mergedItemsRef.current.find((it) => it.id === itemId);
+      const { fetchItemFullPhotos } = await import('../services/firestore/items.ts');
+      return fetchItemFullPhotos(
+        itemId,
+        lowDataMode,
+        existing?.imageUrls,
+        existing?.imageUrl,
+        existing?.mediaCount
+      );
+    },
+    [lowDataMode]
+  );
+
   const handleAddItem = useCallback(
     async (newItem: CampusItem): Promise<boolean> => {
       let finalItemId = newItem.id;
@@ -234,10 +251,15 @@ export function useItemsFeed({
       const { photoFile, photoFiles, thumbFile, ...cleanBase } = newItem;
       const resolvedAuthorId = cleanBase.authorId || auth.currentUser?.uid || activeUser?.id;
       if (isDemoMode) {
-        const files = photoFiles && photoFiles.length > 0 ? photoFiles : photoFile ? [photoFile] : [];
-        const demoImageUrls = files.slice(0, 3).map((f) => URL.createObjectURL(f));
+        const files = (photoFiles && photoFiles.length > 0 ? photoFiles : photoFile ? [photoFile] : []).slice(0, 3);
+        let demoImageUrls: string[] = [];
+        let demoThumbUrl = cleanBase.thumbUrl;
+        if (files.length > 0) {
+          const encoded = await encodePhotosForFirestoreFallback(files, thumbFile);
+          demoImageUrls = encoded.mediaDataUrls;
+          demoThumbUrl = encoded.thumbUrl ?? demoImageUrls[0];
+        }
         const demoImageUrl = demoImageUrls[0] ?? cleanBase.imageUrl;
-        const demoThumbUrl = thumbFile ? URL.createObjectURL(thumbFile) : demoImageUrl;
         setItems((prev) => [
           {
             ...cleanBase,
@@ -245,7 +267,8 @@ export function useItemsFeed({
             persistedStatus: cleanBase.status,
             imageUrl: demoImageUrl,
             imageUrls: demoImageUrls.length > 0 ? demoImageUrls : undefined,
-            thumbUrl: demoThumbUrl,
+            thumbUrl: demoThumbUrl ?? demoImageUrl,
+            mediaCount: demoImageUrls.length > 0 ? demoImageUrls.length : undefined,
           },
           ...prev,
         ]);
@@ -262,6 +285,7 @@ export function useItemsFeed({
             imageUrl: saved.imageUrl,
             imageUrls: saved.imageUrls,
             thumbUrl: saved.thumbUrl,
+            mediaCount: saved.mediaCount,
           },
           ...prev,
         ]);
@@ -292,7 +316,7 @@ export function useItemsFeed({
     async (itemId: string, status: CampusItem['status']): Promise<boolean> => {
       try {
         const fromUid = auth.currentUser?.uid || currentUserRef.current?.id || 'admin';
-        const actorRole = currentUserRef.current?.role || 'student';
+        const actorRole = resolveAuditActorRole(currentUserRef.current);
         if (!isDemoMode) {
           const { updateItemStatusInFirestore } = await import('../services/firestore/items.ts');
           await updateItemStatusInFirestore(itemId, status);
@@ -304,6 +328,7 @@ export function useItemsFeed({
             import('../services/firestore/auditLogs.ts')
               .then(({ recordAuditLog }) =>
                 recordAuditLog({
+                  docId: `item_returned_${itemId}`,
                   action: 'item_returned',
                   actorRole,
                   targetType: 'item',
@@ -338,7 +363,7 @@ export function useItemsFeed({
     async (itemId: string): Promise<boolean> => {
       try {
         const fromUid = auth.currentUser?.uid || currentUserRef.current?.id || 'security';
-        const actorRole = currentUserRef.current?.role || 'security';
+        const actorRole = resolveAuditActorRole(currentUserRef.current);
         if (!isDemoMode) {
           const { confirmItemCustodyInFirestore } = await import('../services/firestore/items.ts');
           await confirmItemCustodyInFirestore(itemId);
@@ -382,24 +407,17 @@ export function useItemsFeed({
     async (itemId: string): Promise<boolean> => {
       try {
         const target = mergedItemsRef.current.find((i) => i.id === itemId);
-        const actorRole = currentUserRef.current?.role || 'student';
+        const actorRole = resolveAuditActorRole(currentUserRef.current);
         if (!isDemoMode) {
           const { deleteItemFromFirestore } = await import('../services/firestore/items.ts');
           await deleteItemFromFirestore(itemId, {
             isAdmin: canUserModerate(currentUserRef.current),
             item: target,
+            auditLog: {
+              actorRole,
+              summary: `Deleted item notice "${target?.title || itemId}".`,
+            },
           });
-          import('../services/firestore/auditLogs.ts')
-            .then(({ recordAuditLog }) =>
-              recordAuditLog({
-                action: 'item_deleted',
-                actorRole,
-                targetType: 'item',
-                targetId: itemId,
-                summary: `Deleted item notice "${target?.title || itemId}".`,
-              })
-            )
-            .catch(() => {});
         }
         setItems((prev) => prev.filter((it) => it.id !== itemId));
         setOlderItems((prev) => prev.filter((it) => it.id !== itemId));
@@ -488,6 +506,7 @@ export function useItemsFeed({
       handleLoadMoreItems,
       handleLoadAllItems,
       handleFetchFullPhoto,
+      handleFetchFullPhotos,
       handleAddItem,
       handleEditItem,
       handleUpdateItemStatus,
@@ -508,6 +527,7 @@ export function useItemsFeed({
       handleLoadMoreItems,
       handleLoadAllItems,
       handleFetchFullPhoto,
+      handleFetchFullPhotos,
       handleAddItem,
       handleEditItem,
       handleUpdateItemStatus,

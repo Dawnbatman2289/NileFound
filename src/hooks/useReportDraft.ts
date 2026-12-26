@@ -86,8 +86,10 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
   const [compressionProgress, setCompressionProgress] = useState(0);
   const [hasRestoredDraft, setHasRestoredDraft] = useState(false);
   const [formError, setFormError] = useState<ReportFormError | null>(null);
+  const [photoNotice, setPhotoNotice] = useState<string | null>(null);
 
   const previewUrlsRef = useRef<string[]>([]);
+  const compressionCountRef = useRef(0);
   const setCompressionResults = useCallback((next: CompressionResult[]) => {
     const nextUrls = new Set(next.map((r) => r.previewUrl));
     previewUrlsRef.current.forEach((url) => {
@@ -96,11 +98,13 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
       }
     });
     previewUrlsRef.current = next.map((r) => r.previewUrl);
+    compressionCountRef.current = next.length;
     setCompressionResultsState(next);
   }, []);
 
   const setCompressionResult = useCallback(
     (next: CompressionResult | null) => {
+      setPhotoNotice(null);
       setCompressionResults(next ? [next] : []);
     },
     [setCompressionResults]
@@ -108,6 +112,7 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
 
   const removePhotoAt = useCallback(
     (index: number) => {
+      setPhotoNotice(null);
       setCompressionResultsState((prev) => {
         const removed = prev[index];
         if (removed?.previewUrl?.startsWith('blob:')) {
@@ -115,6 +120,7 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
         }
         const next = prev.filter((_, idx) => idx !== index);
         previewUrlsRef.current = next.map((r) => r.previewUrl);
+        compressionCountRef.current = next.length;
         return next;
       });
     },
@@ -179,6 +185,7 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
     wasOpenRef.current = true;
 
     setFormError(null);
+    setPhotoNotice(null);
     if (initialPrefill) {
       resetEmptyFields(initialPrefill);
       setHasRestoredDraft(false);
@@ -262,11 +269,12 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
       const files = Array.from(e.target.files ?? []);
       e.target.value = '';
       if (files.length === 0 || isStudentId) return;
-      const remainingSlots = Math.max(0, 3 - compressionResults.length);
+      const remainingSlots = Math.max(0, 3 - compressionCountRef.current);
       if (remainingSlots === 0) {
-        setFormError({ heading: 'Maximum photos reached', detail: 'You can attach up to 3 photos per report.' });
+        setPhotoNotice('Only 3 photos allowed. Remove one to add another.');
         return;
       }
+      const trimmedCount = Math.max(0, files.length - remainingSlots);
       const chosen = files.slice(0, remainingSlots);
       for (const file of chosen) {
         if (!isSupportedImageFile(file)) {
@@ -278,6 +286,7 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
         setIsCompressing(true);
         setCompressionProgress(0);
         setFormError(null);
+        setPhotoNotice(null);
         const compressedBatch: CompressionResult[] = [];
         for (let i = 0; i < chosen.length; i += 1) {
           const result = await compressImageFile(chosen[i], MAX_CANVAS_BOUND, 0.72, (pct) => {
@@ -286,7 +295,22 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
           });
           compressedBatch.push(result);
         }
-        setCompressionResults([...compressionResults, ...compressedBatch].slice(0, 3));
+        setCompressionResultsState((prev) => {
+          const combined = [...prev, ...compressedBatch];
+          const kept = combined.slice(0, 3);
+          const overflow = combined.slice(3);
+          overflow.forEach((item) => {
+            if (item.previewUrl.startsWith('blob:')) {
+              URL.revokeObjectURL(item.previewUrl);
+            }
+          });
+          previewUrlsRef.current = kept.map((r) => r.previewUrl);
+          compressionCountRef.current = kept.length;
+          return kept;
+        });
+        if (trimmedCount > 0) {
+          setPhotoNotice('Only 3 photos allowed. Kept the first 3 photos.');
+        }
       } catch (err: unknown) {
         setFormError({
           heading: 'Photo could not be attached',
@@ -297,7 +321,7 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
         setCompressionProgress(0);
       }
     },
-    [isStudentId, compressionResults, setCompressionResults]
+    [isStudentId]
   );
 
   const selectListedLocation = useCallback((value: string) => {
@@ -363,6 +387,7 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
     compressionResults, removePhotoAt,
     isCompressing,
     compressionProgress,
+    photoNotice,
     hasRestoredDraft,
     formError, setFormError,
     isFoundStudentId,

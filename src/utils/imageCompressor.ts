@@ -25,6 +25,7 @@ export const MAX_STORAGE_PHOTO_BYTES = 100 * 1024;
 export const MAX_STORAGE_THUMB_BYTES = 24 * 1024;
 export const MAX_FIRESTORE_DATA_URL_CHARS = 135000;
 export const MAX_THUMB_DATA_URL_CHARS = 4096;
+export const FALLBACK_MEDIA_DOC_IDS = ['full', 'full_1', 'full_2'] as const;
 
 const VALID_IMAGE_DATA_URL_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]{16,}$/;
 const VALID_STORAGE_HTTPS_URL_RE =
@@ -309,16 +310,31 @@ export async function encodePhotoForFirestoreFallback(
   photoFile?: File,
   thumbFile?: File
 ): Promise<{ thumbUrl?: string; mediaDataUrl?: string }> {
-  const mediaDataUrl = photoFile
-    ? await encodeDataUrlWithinLimit(photoFile, MAX_FIRESTORE_DATA_URL_CHARS, [
-        { maxDim: 800, quality: 0.56 },
-        { maxDim: 640, quality: 0.48 },
-        { maxDim: 480, quality: 0.42 },
-        { maxDim: 360, quality: 0.36 },
-      ])
-    : undefined;
+  const { thumbUrl, mediaDataUrls } = await encodePhotosForFirestoreFallback(
+    photoFile ? [photoFile] : [],
+    thumbFile
+  );
+  return { thumbUrl, mediaDataUrl: mediaDataUrls[0] };
+}
 
-  const thumbSource = thumbFile || photoFile;
+export async function encodePhotosForFirestoreFallback(
+  photoFiles: File[],
+  thumbFile?: File
+): Promise<{ thumbUrl?: string; mediaDataUrls: string[] }> {
+  const files = photoFiles.slice(0, FALLBACK_MEDIA_DOC_IDS.length);
+  const mediaDataUrls: string[] = [];
+
+  for (const file of files) {
+    const encoded = await encodeDataUrlWithinLimit(file, MAX_FIRESTORE_DATA_URL_CHARS, [
+      { maxDim: 800, quality: 0.56 },
+      { maxDim: 640, quality: 0.48 },
+      { maxDim: 480, quality: 0.42 },
+      { maxDim: 360, quality: 0.36 },
+    ]);
+    mediaDataUrls.push(encoded);
+  }
+
+  const thumbSource = thumbFile || files[0];
   const thumbUrl = thumbSource
     ? await encodeDataUrlWithinLimit(thumbSource, MAX_THUMB_DATA_URL_CHARS, [
         { maxDim: 140, quality: 0.45 },
@@ -328,5 +344,5 @@ export async function encodePhotoForFirestoreFallback(
       ])
     : undefined;
 
-  return { thumbUrl, mediaDataUrl };
+  return { thumbUrl, mediaDataUrls };
 }

@@ -2221,6 +2221,190 @@ test('multi-photo imageUrls allows up to 3 project-bucket URLs, blocks 4+ and st
     })
   );
   await assertFails(deleteDoc(doc(masterDb, 'auditLogs/log1')));
+
+  // Allowed: 3-slot Firestore media fallback (media/full, media/full_1, media/full_2)
+  const sampleDataUrl = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/';
+  const fallbackBatch = writeBatch(finderDb);
+  fallbackBatch.set(doc(finderDb, 'items/fallbackThree'), {
+    title: 'Three Photo Watch',
+    type: 'found',
+    category: 'other',
+    description: 'Found near Nile Main Library.',
+    location: 'Nile Main Library',
+    status: 'open',
+    holdingLocation: 'finder_holding',
+    authorId: FINDER_UID,
+    thumbUrl: sampleDataUrl,
+    mediaCount: 3,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  for (const mediaId of ['full', 'full_1', 'full_2']) {
+    fallbackBatch.set(doc(finderDb, `items/fallbackThree/media/${mediaId}`), {
+      itemId: 'fallbackThree',
+      authorId: FINDER_UID,
+      imageDataUrl: sampleDataUrl,
+      createdAt: serverTimestamp(),
+    });
+  }
+  await assertSucceeds(fallbackBatch.commit());
+
+  // Denied: 4th media slot and mediaCount > 3 or mediaCount on student_id
+  await assertFails(
+    setDoc(doc(finderDb, 'items/fallbackThree/media/full_3'), {
+      itemId: 'fallbackThree',
+      authorId: FINDER_UID,
+      imageDataUrl: sampleDataUrl,
+      createdAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(finderDb, 'items/fallbackFourCount'), {
+      title: 'Too Many Media Slots',
+      type: 'found',
+      category: 'other',
+      description: 'Should fail.',
+      location: 'Nile Main Library',
+      status: 'open',
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      mediaCount: 4,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(finderDb, 'items/studentIdMediaCount'), {
+      title: 'Found ID Card',
+      type: 'found',
+      category: 'student_id',
+      description: 'Should fail.',
+      location: 'Main Campus Gate',
+      status: 'open',
+      holdingLocation: 'security_main_gate',
+      custodyStatus: 'awaiting_dropoff',
+      isSensitiveId: true,
+      authorId: FINDER_UID,
+      mediaCount: 1,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // Denied: regular student cannot spoof staff actorRole or spam arbitrary audit log entries
+  await assertFails(
+    setDoc(doc(finderDb, 'auditLogs/spoofStaff'), {
+      action: 'custody_confirmed',
+      actorId: FINDER_UID,
+      actorRole: 'staff',
+      targetType: 'item',
+      targetId: 'fallbackThree',
+      summary: 'Spoofed staff role.',
+      createdAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(finderDb, 'auditLogs/fakeReturnRandomId'), {
+      action: 'item_returned',
+      actorId: FINDER_UID,
+      actorRole: 'student',
+      targetType: 'item',
+      targetId: 'fallbackThree',
+      summary: 'Fake return before status changed.',
+      createdAt: serverTimestamp(),
+    })
+  );
+
+  // Allowed: item author atomically deletes item + writes deterministic item_deleted audit log
+  const atomicDeleteBatch = writeBatch(finderDb);
+  for (const mediaId of ['full', 'full_1', 'full_2']) {
+    atomicDeleteBatch.delete(doc(finderDb, `items/fallbackThree/media/${mediaId}`));
+  }
+  atomicDeleteBatch.delete(doc(finderDb, 'items/fallbackThree'));
+  atomicDeleteBatch.set(doc(finderDb, 'auditLogs/item_deleted_fallbackThree'), {
+    action: 'item_deleted',
+    actorId: FINDER_UID,
+    actorRole: 'student',
+    targetType: 'item',
+    targetId: 'fallbackThree',
+    summary: 'Deleted item notice "Three Photo Watch".',
+    createdAt: serverTimestamp(),
+  });
+  await assertSucceeds(atomicDeleteBatch.commit());
+});
+
+test('multi-claim pendingClaimCount keeps item claim_requested when one of two pending claims withdraws', async () => {
+  const claimAId = `multiClaimItem_${CLAIMANT_UID}`;
+  const claimBId = `multiClaimItem_${INTRUDER_UID}`;
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const adminDb = ctx.firestore();
+    await setDoc(doc(adminDb, 'items/multiClaimItem'), {
+      title: 'Black Earbuds',
+      type: 'found',
+      category: 'phone_tech',
+      description: 'Found in Block A.',
+      location: 'Block A',
+      status: 'claim_requested',
+      pendingClaimCount: 2,
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await setDoc(doc(adminDb, `claims/${claimAId}`), {
+      itemId: 'multiClaimItem',
+      itemTitle: 'Black Earbuds',
+      claimantId: CLAIMANT_UID,
+      finderId: FINDER_UID,
+      status: 'pending',
+      resubmitted: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await setDoc(doc(adminDb, `items/multiClaimItem/privateClaims/${claimAId}`), {
+      itemId: 'multiClaimItem',
+      claimId: claimAId,
+      claimantId: CLAIMANT_UID,
+      claimantName: 'Claimant A',
+      claimantEmail: CLAIMANT_EMAIL,
+      submittedAnswer: 'Sticker inside case',
+      createdAt: new Date(),
+    });
+    await setDoc(doc(adminDb, `claims/${claimBId}`), {
+      itemId: 'multiClaimItem',
+      itemTitle: 'Black Earbuds',
+      claimantId: INTRUDER_UID,
+      finderId: FINDER_UID,
+      status: 'pending',
+      resubmitted: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+  });
+
+  const claimantADb = testEnv.authenticatedContext(CLAIMANT_UID, verifiedToken(CLAIMANT_EMAIL)).firestore();
+
+  // Denied: withdrawing 1 of 2 pending claims cannot prematurely flip item back to 'open'
+  const badWithdraw = writeBatch(claimantADb);
+  badWithdraw.delete(doc(claimantADb, `items/multiClaimItem/privateClaims/${claimAId}`));
+  badWithdraw.delete(doc(claimantADb, `claims/${claimAId}`));
+  badWithdraw.update(doc(claimantADb, 'items/multiClaimItem'), {
+    status: 'open',
+    pendingClaimCount: 0,
+    updatedAt: serverTimestamp(),
+  });
+  await assertFails(badWithdraw.commit());
+
+  // Allowed: withdrawing 1 of 2 pending claims decrements pendingClaimCount to 1 and keeps 'claim_requested'
+  const goodWithdraw = writeBatch(claimantADb);
+  goodWithdraw.delete(doc(claimantADb, `items/multiClaimItem/privateClaims/${claimAId}`));
+  goodWithdraw.delete(doc(claimantADb, `claims/${claimAId}`));
+  goodWithdraw.update(doc(claimantADb, 'items/multiClaimItem'), {
+    status: 'claim_requested',
+    pendingClaimCount: 1,
+    updatedAt: serverTimestamp(),
+  });
+  await assertSucceeds(goodWithdraw.commit());
 });
 
 

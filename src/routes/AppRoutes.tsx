@@ -175,6 +175,7 @@ export const AppRoutes: React.FC = () => {
                 onFoundMatch={handleFoundMatch}
                 onFetchHandoverContact={handleFetchHandoverContact}
                 onFetchFullPhoto={itemsFeed.handleFetchFullPhoto}
+                onFetchFullPhotos={itemsFeed.handleFetchFullPhotos}
                 onFetchClaimPrivateDetails={claimsState.handleFetchClaimPrivateDetails}
                 onApproveClaim={claimsState.handleApproveClaim}
                 onRejectClaim={claimsState.handleRejectClaim}
@@ -227,6 +228,7 @@ export const AppRoutes: React.FC = () => {
                   onLoadMoreClaims={claimsState.handleLoadMoreClaims}
                   onFetchClaimPrivateDetails={claimsState.handleFetchClaimPrivateDetails}
                   onFetchFullPhoto={itemsFeed.handleFetchFullPhoto}
+                  onFetchFullPhotos={itemsFeed.handleFetchFullPhotos}
                   onLoadAll={itemsFeed.handleLoadAllItems}
                   onUpdateItemStatus={itemsFeed.handleUpdateItemStatus}
                   onConfirmCustody={itemsFeed.handleConfirmCustody}
