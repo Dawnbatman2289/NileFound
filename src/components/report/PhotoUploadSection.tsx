@@ -8,9 +8,11 @@ interface PhotoUploadSectionProps {
   isCompressing: boolean;
   compressionProgress?: number;
   compressionResult: CompressionResult | null;
+  compressionResults?: CompressionResult[];
   fileInputRef: React.RefObject<HTMLInputElement | null>;
   onImageChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onRemoveImage: () => void;
+  onRemovePhotoAt?: (index: number) => void;
   onPickerOpen?: () => void;
   onPickerCancel?: () => void;
   onInvalidPreview?: (message: string) => void;
@@ -22,26 +24,30 @@ export const PhotoUploadSection: React.FC<PhotoUploadSectionProps> = ({
   isCompressing,
   compressionProgress = 0,
   compressionResult,
+  compressionResults,
   fileInputRef,
   onImageChange,
   onRemoveImage,
+  onRemovePhotoAt,
   onPickerOpen,
   onPickerCancel,
   onInvalidPreview,
 }) => {
-  const [previewFailed, setPreviewFailed] = useState(false);
+  const [failedUrls, setFailedUrls] = useState<Set<string>>(() => new Set());
   const triggerButtonRef = useRef<HTMLButtonElement>(null);
   const pickerPendingRef = useRef(false);
   const cancelTimerRef = useRef<number | null>(null);
   const onPickerCancelRef = useRef(onPickerCancel);
+
+  const activePhotos = compressionResults ?? (compressionResult ? [compressionResult] : []);
 
   useEffect(() => {
     onPickerCancelRef.current = onPickerCancel;
   }, [onPickerCancel]);
 
   useEffect(() => {
-    setPreviewFailed(false);
-  }, [compressionResult?.previewUrl]);
+    setFailedUrls(new Set());
+  }, [activePhotos.length]);
 
   useEffect(() => {
     const input = fileInputRef.current;
@@ -93,13 +99,10 @@ export const PhotoUploadSection: React.FC<PhotoUploadSectionProps> = ({
     );
   }
 
-  const validPreviewUrl =
-    compressionResult && isValidDisplayImageUrl(compressionResult.previewUrl) && !previewFailed
-      ? compressionResult.previewUrl
-      : null;
+  const canAddMore = activePhotos.length < 3;
 
   const handleOpenPicker = () => {
-    if (isCompressing) return;
+    if (isCompressing || !canAddMore) return;
     pickerPendingRef.current = true;
     onPickerOpen?.();
     fileInputRef.current?.click();
@@ -119,12 +122,22 @@ export const PhotoUploadSection: React.FC<PhotoUploadSectionProps> = ({
     onImageChange(e);
   };
 
+  const handleRemoveAt = (idx: number) => {
+    if (onRemovePhotoAt) {
+      onRemovePhotoAt(idx);
+    } else {
+      onRemoveImage();
+    }
+    triggerButtonRef.current?.focus();
+  };
+
   return (
     <div className="border border-dashed border-[#857C70] dark:border-[#787065] hover:border-[#0F6E6E] rounded-[10px] p-4 text-center bg-[#FAF6EF]/40 dark:bg-[#141311]/40 transition-colors">
       <input
         ref={fileInputRef}
         id="report-photo-upload"
         type="file"
+        multiple
         accept="image/jpeg,image/png,image/webp,image/*"
         onChange={handleFileInputChange}
         tabIndex={-1}
@@ -135,15 +148,19 @@ export const PhotoUploadSection: React.FC<PhotoUploadSectionProps> = ({
         ref={triggerButtonRef}
         type="button"
         onClick={handleOpenPicker}
-        disabled={isCompressing}
+        disabled={isCompressing || !canAddMore}
         className="w-full min-h-[44px] py-1 px-2 rounded-[8px] flex flex-col items-center gap-1.5 cursor-pointer disabled:opacity-60"
       >
         <Upload className="w-6 h-6 text-[#0F6E6E] dark:text-[#199595]" />
         <span className="text-sm font-medium text-[#1F1B16] dark:text-[#F5F1EA]">
-          {validPreviewUrl ? 'Change Photo' : 'Attach Photo (Optional)'}
+          {activePhotos.length === 0
+            ? 'Attach Photos (Optional, up to 3)'
+            : canAddMore
+              ? `Add Another Photo (${activePhotos.length}/3)`
+              : 'Maximum 3 Photos Attached'}
         </span>
         <span className="text-sm text-[#5C554C] dark:text-[#A8A095]">
-          Compressed on your device under 100KB to save mobile data
+          Compressed on your device under 100KB each to save mobile data
         </span>
       </button>
 
@@ -153,52 +170,63 @@ export const PhotoUploadSection: React.FC<PhotoUploadSectionProps> = ({
         </p>
       )}
 
-      {validPreviewUrl && compressionResult && (
-        <div className="mt-3 flex items-center justify-between gap-2 bg-white dark:bg-[#1E1C18] border border-[#C4BBAF] dark:border-[#3E3931] rounded-[10px] p-3 text-sm text-[#1F1B16] dark:text-[#F5F1EA] text-left">
-          <div className="flex items-center gap-3 min-w-0">
-            <img
-              src={validPreviewUrl}
-              alt="Uploaded item preview"
-              className="w-12 h-12 object-cover rounded-[10px] border border-[#C4BBAF] dark:border-[#3E3931] bg-[#FAF6EF] dark:bg-[#141311] shrink-0"
-              loading="lazy"
-              decoding="async"
-              width={48}
-              height={48}
-              onLoad={(e) => {
-                if (e.currentTarget.naturalWidth === 0) {
-                  setPreviewFailed(true);
-                  onRemoveImage();
-                  onInvalidPreview?.('Selected image could not be displayed. Choose a different photo.');
-                }
-              }}
-              onError={() => {
-                setPreviewFailed(true);
-                onRemoveImage();
-                onInvalidPreview?.('Selected image could not be displayed. Choose a different photo.');
-              }}
-            />
-            <div className="min-w-0">
-              <span className="font-semibold block text-sm">
-                Compressed: {compressionResult.compressedSizeKb} KB
-              </span>
-              <span className="text-sm text-[#5C554C] dark:text-[#A8A095]">
-                Reduced from {compressionResult.originalSizeKb} KB (-{compressionResult.reductionPercentage}%)
-              </span>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <CheckCircle className="w-5 h-5 text-[#2F7D4F] shrink-0" />
-            <button
-              type="button"
-              onClick={() => {
-                onRemoveImage();
-                triggerButtonRef.current?.focus();
-              }}
-              className="text-xs font-medium text-[#9B1C1C] dark:text-[#F87171] hover:underline min-h-[44px] px-2 cursor-pointer"
-            >
-              Remove
-            </button>
-          </div>
+      {activePhotos.length > 0 && (
+        <div className="mt-3 space-y-2">
+          {activePhotos.map((photo, idx) => {
+            const validPreviewUrl =
+              isValidDisplayImageUrl(photo.previewUrl) && !failedUrls.has(photo.previewUrl)
+                ? photo.previewUrl
+                : null;
+            if (!validPreviewUrl) return null;
+            return (
+              <div
+                key={photo.previewUrl}
+                className="flex items-center justify-between gap-2 bg-white dark:bg-[#1E1C18] border border-[#C4BBAF] dark:border-[#3E3931] rounded-[10px] p-3 text-sm text-[#1F1B16] dark:text-[#F5F1EA] text-left"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <img
+                    src={validPreviewUrl}
+                    alt={`Uploaded item preview ${idx + 1}`}
+                    className="w-12 h-12 object-cover rounded-[10px] border border-[#C4BBAF] dark:border-[#3E3931] bg-[#FAF6EF] dark:bg-[#141311] shrink-0"
+                    loading="lazy"
+                    decoding="async"
+                    width={48}
+                    height={48}
+                    onLoad={(e) => {
+                      if (e.currentTarget.naturalWidth === 0) {
+                        setFailedUrls((prev) => new Set(prev).add(photo.previewUrl));
+                        handleRemoveAt(idx);
+                        onInvalidPreview?.('Selected image could not be displayed. Choose a different photo.');
+                      }
+                    }}
+                    onError={() => {
+                      setFailedUrls((prev) => new Set(prev).add(photo.previewUrl));
+                      handleRemoveAt(idx);
+                      onInvalidPreview?.('Selected image could not be displayed. Choose a different photo.');
+                    }}
+                  />
+                  <div className="min-w-0">
+                    <span className="font-semibold block text-sm">
+                      Photo {idx + 1}{idx === 0 ? ' (Cover)' : ''} · {photo.compressedSizeKb} KB
+                    </span>
+                    <span className="text-xs text-[#5C554C] dark:text-[#A8A095]">
+                      Reduced from {photo.originalSizeKb} KB (-{photo.reductionPercentage}%)
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <CheckCircle className="w-5 h-5 text-[#2F7D4F] shrink-0" />
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveAt(idx)}
+                    className="text-xs font-medium text-[#9B1C1C] dark:text-[#F87171] hover:underline min-h-[44px] px-2 cursor-pointer"
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>

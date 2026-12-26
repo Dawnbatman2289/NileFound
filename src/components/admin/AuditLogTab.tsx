@@ -1,0 +1,202 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Read-only Campus Security & Admin Audit Log tab with action filtering and CSV export.
+ */
+
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { RefreshCw, Download, ShieldCheck, Clock } from 'lucide-react';
+import { AuditLogAction, AuditLogEntry } from '../../types/index.ts';
+import { formatRelativeTime } from '../../utils/dateFormatter.ts';
+import { sanitizeCsvCell } from '../../utils/csv.ts';
+import { ADMIN_CARD } from './adminStyles.ts';
+
+interface AuditLogTabProps {
+  isDemoMode: boolean;
+}
+
+const ACTION_LABELS: Record<AuditLogAction, string> = {
+  custody_confirmed: 'Custody Confirmed',
+  claim_approved: 'Claim Approved',
+  claim_rejected: 'Claim Rejected',
+  item_returned: 'Item Returned',
+  item_deleted: 'Item Deleted',
+  role_changed: 'Role Changed',
+};
+
+const ACTION_BADGE: Record<AuditLogAction, string> = {
+  custody_confirmed: 'bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[#0F6E6E] dark:text-[#199595] border-[#0F6E6E]/30',
+  claim_approved: 'bg-[#EDF7F1] dark:bg-[#0E2417] text-[#1B5633] dark:text-[#75CE9A] border-[#2F7D4F]/30',
+  claim_rejected: 'bg-[#FEF7E9] dark:bg-[#2B210A] text-[#7A5000] dark:text-[#F9CF7C] border-[#E8A317]/35',
+  item_returned: 'bg-[#EDF7F1] dark:bg-[#0E2417] text-[#1B5633] dark:text-[#75CE9A] border-[#2F7D4F]/30',
+  item_deleted: 'bg-[#FDF2F2] dark:bg-[#2B0E0E] text-[#9B1C1C] dark:text-[#F87171] border-[#F87171]/35',
+  role_changed: 'bg-[#F5EFE4] dark:bg-[#28241F] text-[#4A443C] dark:text-[#CEC7BB] border-[#857C70]/40',
+};
+
+const FILTER_OPTIONS: Array<{ id: 'all' | AuditLogAction; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'custody_confirmed', label: 'Custody' },
+  { id: 'claim_approved', label: 'Approved' },
+  { id: 'claim_rejected', label: 'Rejected' },
+  { id: 'item_returned', label: 'Returned' },
+  { id: 'item_deleted', label: 'Deleted' },
+  { id: 'role_changed', label: 'Roles' },
+];
+
+export const AuditLogTab: React.FC<AuditLogTabProps> = ({ isDemoMode }) => {
+  const [logs, setLogs] = useState<AuditLogEntry[]>([]);
+  const [filter, setFilter] = useState<'all' | AuditLogAction>('all');
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadLogs = useCallback(async () => {
+    if (isDemoMode) {
+      setLogs([]);
+      return;
+    }
+    setIsLoading(true);
+    setError(null);
+    try {
+      const { fetchAuditLogs } = await import('../../services/firestore/auditLogs.ts');
+      setLogs(await fetchAuditLogs(50));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load audit log.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [isDemoMode]);
+
+  useEffect(() => {
+    void loadLogs();
+  }, [loadLogs]);
+
+  const filteredLogs = useMemo(
+    () => (filter === 'all' ? logs : logs.filter((entry) => entry.action === filter)),
+    [logs, filter]
+  );
+
+  const handleExportCsv = () => {
+    const header = ['Timestamp', 'Action', 'Actor Role', 'Actor UID', 'Target Type', 'Target ID', 'Summary'];
+    const rows = filteredLogs.map((entry) => [
+      entry.createdAt,
+      entry.action,
+      entry.actorRole,
+      entry.actorId,
+      entry.targetType,
+      entry.targetId,
+      entry.summary,
+    ]);
+    const csv = [header, ...rows].map((row) => row.map((cell) => sanitizeCsvCell(String(cell ?? ''))).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `nilefound-audit-log-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className={`${ADMIN_CARD} p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3`}>
+        <div className="space-y-0.5">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-[#0F6E6E] dark:text-[#199595]" />
+            <h3 className="font-serif font-bold text-base">Immutable Campus Audit Log</h3>
+          </div>
+          <p className="text-xs text-[#5C554C] dark:text-[#A8A095]">
+            Append-only record of custody confirmations, claim decisions, handovers, deletions, and role changes. Entries cannot be edited or deleted.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={isLoading}
+            onClick={() => void loadLogs()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-[10px] border border-[#857C70] dark:border-[#787065] bg-white dark:bg-[#28241F] text-xs font-semibold cursor-pointer disabled:opacity-60"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+            <span>Refresh</span>
+          </button>
+          <button
+            type="button"
+            disabled={filteredLogs.length === 0}
+            onClick={handleExportCsv}
+            className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-[10px] bg-[#0F6E6E] hover:bg-[#0C5656] disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Export Log CSV</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter audit log by action">
+        {FILTER_OPTIONS.map((opt) => (
+          <button
+            key={opt.id}
+            type="button"
+            aria-pressed={filter === opt.id}
+            onClick={() => setFilter(opt.id)}
+            className={`px-3 py-1.5 min-h-[38px] rounded-[10px] text-xs font-semibold border transition-colors cursor-pointer ${
+              filter === opt.id
+                ? 'bg-[#0F6E6E] text-white border-[#0F6E6E]'
+                : 'bg-white dark:bg-[#1E1C18] text-[#4A443C] dark:text-[#CEC7BB] border-[#C4BBAF] dark:border-[#3E3931]'
+            }`}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+
+      {error && (
+        <div role="alert" className="p-3.5 rounded-[10px] bg-[#FDF2F2] dark:bg-[#2B0E0E] border border-[#F87171]/50 text-[#9B1C1C] dark:text-[#F87171] text-sm">
+          {error}
+        </div>
+      )}
+
+      {isDemoMode ? (
+        <div className={`${ADMIN_CARD} p-8 text-center text-sm text-[#5C554C] dark:text-[#A8A095]`}>
+          Audit logs are recorded live in Firestore outside Test Mode.
+        </div>
+      ) : isLoading && logs.length === 0 ? (
+        <div className={`${ADMIN_CARD} p-8 text-center text-sm text-[#5C554C] dark:text-[#A8A095]`}>
+          Loading immutable audit trail…
+        </div>
+      ) : filteredLogs.length === 0 ? (
+        <div className={`${ADMIN_CARD} p-8 text-center text-sm text-[#5C554C] dark:text-[#A8A095]`}>
+          No audit entries recorded for this filter yet.
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          {filteredLogs.map((entry) => (
+            <article
+              key={entry.id}
+              className={`${ADMIN_CARD} p-4 flex flex-wrap items-start justify-between gap-3`}
+            >
+              <div className="space-y-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${ACTION_BADGE[entry.action]}`}>
+                    {ACTION_LABELS[entry.action] || entry.action}
+                  </span>
+                  <span className="text-xs font-medium text-[#5C554C] dark:text-[#A8A095] capitalize">
+                    by {entry.actorRole}
+                  </span>
+                  <span className="text-xs text-[#5C554C] dark:text-[#A8A095] font-mono">
+                    {entry.targetType}:{entry.targetId.slice(0, 14)}
+                  </span>
+                </div>
+                <p className="text-sm text-[#1F1B16] dark:text-[#F5F1EA]">{entry.summary}</p>
+              </div>
+              <span className="inline-flex items-center gap-1 text-xs text-[#5C554C] dark:text-[#A8A095] shrink-0">
+                <Clock className="w-3.5 h-3.5" />
+                {formatRelativeTime(entry.createdAt)}
+              </span>
+            </article>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};

@@ -172,6 +172,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
       holdingLocation: effectiveHoldingLocation,
       custodyStatus: effectiveCustodyStatus,
       photoFile: draft.category === 'student_id' ? undefined : draft.compressionResult?.file,
+      photoFiles: draft.category === 'student_id' ? undefined : draft.compressionResults.map((r) => r.file),
       thumbFile: draft.category === 'student_id' ? undefined : draft.compressionResult?.thumbFile,
       isSensitiveId: draft.category === 'student_id',
       verificationQuestion: draft.reportType === 'found' && draft.verificationQuestion.trim() ? draft.verificationQuestion.trim() : undefined,
@@ -368,10 +369,15 @@ export const ReportModal: React.FC<ReportModalProps> = ({
             isCompressing={draft.isCompressing}
             compressionProgress={draft.compressionProgress}
             compressionResult={draft.compressionResult}
+            compressionResults={draft.compressionResults}
             fileInputRef={fileInputRef}
             onImageChange={draft.handleImageChange}
             onRemoveImage={() => {
               draft.setCompressionResult(null);
+              if (fileInputRef.current) fileInputRef.current.value = '';
+            }}
+            onRemovePhotoAt={(idx) => {
+              draft.removePhotoAt(idx);
               if (fileInputRef.current) fileInputRef.current.value = '';
             }}
             onPickerOpen={() => {

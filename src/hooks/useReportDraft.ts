@@ -81,29 +81,54 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
   const [holdingLocation, setHoldingLocation] = useState<HoldingLocation>('finder_holding');
   const [verificationQuestion, setVerificationQuestion] = useState('');
   const [verificationAnswer, setVerificationAnswer] = useState('');
-  const [compressionResult, setCompressionResultState] = useState<CompressionResult | null>(null);
+  const [compressionResults, setCompressionResultsState] = useState<CompressionResult[]>([]);
   const [isCompressing, setIsCompressing] = useState(false);
   const [compressionProgress, setCompressionProgress] = useState(0);
   const [hasRestoredDraft, setHasRestoredDraft] = useState(false);
   const [formError, setFormError] = useState<ReportFormError | null>(null);
 
-  const previewUrlRef = useRef<string | null>(null);
-  const setCompressionResult = useCallback((next: CompressionResult | null) => {
-    const prevUrl = previewUrlRef.current;
-    const nextUrl = next?.previewUrl ?? null;
-    if (prevUrl && prevUrl !== nextUrl && prevUrl.startsWith('blob:')) {
-      URL.revokeObjectURL(prevUrl);
-    }
-    previewUrlRef.current = nextUrl;
-    setCompressionResultState(next);
+  const previewUrlsRef = useRef<string[]>([]);
+  const setCompressionResults = useCallback((next: CompressionResult[]) => {
+    const nextUrls = new Set(next.map((r) => r.previewUrl));
+    previewUrlsRef.current.forEach((url) => {
+      if (!nextUrls.has(url) && url.startsWith('blob:')) {
+        URL.revokeObjectURL(url);
+      }
+    });
+    previewUrlsRef.current = next.map((r) => r.previewUrl);
+    setCompressionResultsState(next);
   }, []);
+
+  const setCompressionResult = useCallback(
+    (next: CompressionResult | null) => {
+      setCompressionResults(next ? [next] : []);
+    },
+    [setCompressionResults]
+  );
+
+  const removePhotoAt = useCallback(
+    (index: number) => {
+      setCompressionResultsState((prev) => {
+        const removed = prev[index];
+        if (removed?.previewUrl?.startsWith('blob:')) {
+          URL.revokeObjectURL(removed.previewUrl);
+        }
+        const next = prev.filter((_, idx) => idx !== index);
+        previewUrlsRef.current = next.map((r) => r.previewUrl);
+        return next;
+      });
+    },
+    []
+  );
+
+  const compressionResult = compressionResults[0] ?? null;
 
   useEffect(() => {
     return () => {
-      if (previewUrlRef.current && previewUrlRef.current.startsWith('blob:')) {
-        URL.revokeObjectURL(previewUrlRef.current);
-        previewUrlRef.current = null;
-      }
+      previewUrlsRef.current.forEach((url) => {
+        if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+      });
+      previewUrlsRef.current = [];
     };
   }, []);
 
@@ -234,20 +259,35 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
 
   const handleImageChange = useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
+      const files = Array.from(e.target.files ?? []);
       e.target.value = '';
-      if (!file || isStudentId) return;
-      if (!isSupportedImageFile(file)) {
-        setFormError({ heading: 'Unsupported image file', detail: 'Choose a JPEG, PNG, or WebP image no larger than 5MB.' });
+      if (files.length === 0 || isStudentId) return;
+      const remainingSlots = Math.max(0, 3 - compressionResults.length);
+      if (remainingSlots === 0) {
+        setFormError({ heading: 'Maximum photos reached', detail: 'You can attach up to 3 photos per report.' });
         return;
+      }
+      const chosen = files.slice(0, remainingSlots);
+      for (const file of chosen) {
+        if (!isSupportedImageFile(file)) {
+          setFormError({ heading: 'Unsupported image file', detail: 'Choose JPEG, PNG, or WebP images no larger than 5MB each.' });
+          return;
+        }
       }
       try {
         setIsCompressing(true);
         setCompressionProgress(0);
         setFormError(null);
-        setCompressionResult(await compressImageFile(file, MAX_CANVAS_BOUND, 0.72, setCompressionProgress));
+        const compressedBatch: CompressionResult[] = [];
+        for (let i = 0; i < chosen.length; i += 1) {
+          const result = await compressImageFile(chosen[i], MAX_CANVAS_BOUND, 0.72, (pct) => {
+            const overall = Math.round(((i + pct / 100) / chosen.length) * 100);
+            setCompressionProgress(overall);
+          });
+          compressedBatch.push(result);
+        }
+        setCompressionResults([...compressionResults, ...compressedBatch].slice(0, 3));
       } catch (err: unknown) {
-        setCompressionResult(null);
         setFormError({
           heading: 'Photo could not be attached',
           detail: err instanceof Error ? err.message : 'Photo too large. Try a smaller JPEG, PNG, or WebP file.',
@@ -257,7 +297,7 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
         setCompressionProgress(0);
       }
     },
-    [isStudentId, setCompressionResult]
+    [isStudentId, compressionResults, setCompressionResults]
   );
 
   const selectListedLocation = useCallback((value: string) => {
@@ -293,7 +333,7 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
       setCompressionResult(null);
     }
     setFormError(null);
-  }, []);
+  }, [setCompressionResult]);
 
   const isDirty = Boolean(
     title.trim() ||
@@ -301,7 +341,7 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
     locationDetails.trim() ||
     verificationQuestion.trim() ||
     verificationAnswer.trim() ||
-    compressionResult !== null ||
+    compressionResults.length > 0 ||
     category !== '' ||
     location !== '' ||
     locationIsOther
@@ -320,6 +360,7 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
     verificationQuestion, setVerificationQuestion,
     verificationAnswer, setVerificationAnswer,
     compressionResult, setCompressionResult,
+    compressionResults, removePhotoAt,
     isCompressing,
     compressionProgress,
     hasRestoredDraft,

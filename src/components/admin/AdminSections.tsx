@@ -1,5 +1,5 @@
 import React, { lazy, Suspense } from 'react';
-import { ShieldAlert, ShieldCheck, UserCheck } from 'lucide-react';
+import { ShieldAlert, ShieldCheck, UserCheck, ScrollText } from 'lucide-react';
 import { CampusItem, ClaimRecord, DemoPersonaOption, User } from '../../types/index.ts';
 import { generateCampusAuditReport } from '../../utils/admin.ts';
 import type { useAdminPanel } from '../../hooks/useAdminPanel.ts';
@@ -8,10 +8,11 @@ import { ADMIN_CARD } from './adminStyles.ts';
 const ClaimsTab = lazy(() => import('./ClaimsTab.tsx').then((m) => ({ default: m.ClaimsTab })));
 const CustodyTab = lazy(() => import('./CustodyTab.tsx').then((m) => ({ default: m.CustodyTab })));
 const AllItemsTab = lazy(() => import('./AllItemsTab.tsx').then((m) => ({ default: m.AllItemsTab })));
+const AuditLogTab = lazy(() => import('./AuditLogTab.tsx').then((m) => ({ default: m.AuditLogTab })));
 const RolesTab = lazy(() => import('./RolesTab.tsx').then((m) => ({ default: m.RolesTab })));
 const PersonasTab = lazy(() => import('./PersonasTab.tsx').then((m) => ({ default: m.PersonasTab })));
 
-export type DeskTab = 'claims' | 'custody' | 'all_items' | 'roles' | 'personas';
+export type DeskTab = 'claims' | 'custody' | 'all_items' | 'audit_log' | 'roles' | 'personas';
 
 export interface ServerCounts {
   pendingClaimsCount: number;
@@ -112,6 +113,10 @@ export const AdminTabBar: React.FC<{
       <button type="button" onClick={() => onSelectTab('all_items')} className={tabClass('all_items')}>
         <span>All Campus Items ({itemsCount})</span>
       </button>
+      <button type="button" onClick={() => onSelectTab('audit_log')} className={tabClass('audit_log')}>
+        <ScrollText className="w-4 h-4 text-[#0F6E6E] dark:text-[#199595]" />
+        <span>Audit Log</span>
+      </button>
       {isAdmin && (
         <button type="button" onClick={() => onSelectTab('roles')} className={tabClass('roles')}>
           <UserCheck className="w-4 h-4 text-[#0F6E6E] dark:text-[#199595]" />
@@ -189,6 +194,9 @@ export const AdminTabContent: React.FC<{
           onErrorNotice={desk.showError}
           onRefreshAudit={desk.refreshAuditCounts}
         />
+      )}
+      {activeTab === 'audit_log' && (
+        <AuditLogTab isDemoMode={Boolean(handlers.isDemoMode)} />
       )}
       {activeTab === 'roles' && isAdmin && (
         <RolesTab

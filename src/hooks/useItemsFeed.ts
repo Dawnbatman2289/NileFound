@@ -231,10 +231,12 @@ export function useItemsFeed({
     async (newItem: CampusItem): Promise<boolean> => {
       let finalItemId = newItem.id;
       const activeUser = currentUserRef.current;
-      const { photoFile, thumbFile, ...cleanBase } = newItem;
+      const { photoFile, photoFiles, thumbFile, ...cleanBase } = newItem;
       const resolvedAuthorId = cleanBase.authorId || auth.currentUser?.uid || activeUser?.id;
       if (isDemoMode) {
-        const demoImageUrl = photoFile ? URL.createObjectURL(photoFile) : cleanBase.imageUrl;
+        const files = photoFiles && photoFiles.length > 0 ? photoFiles : photoFile ? [photoFile] : [];
+        const demoImageUrls = files.slice(0, 3).map((f) => URL.createObjectURL(f));
+        const demoImageUrl = demoImageUrls[0] ?? cleanBase.imageUrl;
         const demoThumbUrl = thumbFile ? URL.createObjectURL(thumbFile) : demoImageUrl;
         setItems((prev) => [
           {
@@ -242,6 +244,7 @@ export function useItemsFeed({
             authorId: resolvedAuthorId,
             persistedStatus: cleanBase.status,
             imageUrl: demoImageUrl,
+            imageUrls: demoImageUrls.length > 0 ? demoImageUrls : undefined,
             thumbUrl: demoThumbUrl,
           },
           ...prev,
@@ -257,6 +260,7 @@ export function useItemsFeed({
             authorId: resolvedAuthorId,
             persistedStatus: 'open',
             imageUrl: saved.imageUrl,
+            imageUrls: saved.imageUrls,
             thumbUrl: saved.thumbUrl,
           },
           ...prev,
@@ -288,6 +292,7 @@ export function useItemsFeed({
     async (itemId: string, status: CampusItem['status']): Promise<boolean> => {
       try {
         const fromUid = auth.currentUser?.uid || currentUserRef.current?.id || 'admin';
+        const actorRole = currentUserRef.current?.role || 'student';
         if (!isDemoMode) {
           const { updateItemStatusInFirestore } = await import('../services/firestore/items.ts');
           await updateItemStatusInFirestore(itemId, status);
@@ -295,6 +300,19 @@ export function useItemsFeed({
         patchFeedItem(itemId, { status, persistedStatus: status });
         if (status === 'returned') {
           const target = mergedItemsRef.current.find((i) => i.id === itemId);
+          if (!isDemoMode) {
+            import('../services/firestore/auditLogs.ts')
+              .then(({ recordAuditLog }) =>
+                recordAuditLog({
+                  action: 'item_returned',
+                  actorRole,
+                  targetType: 'item',
+                  targetId: itemId,
+                  summary: `Marked item "${target?.title || itemId}" as returned.`,
+                })
+              )
+              .catch(() => {});
+          }
           if (target?.authorId) {
             dispatchNotification({
               recipientUid: target.authorId,
@@ -320,12 +338,26 @@ export function useItemsFeed({
     async (itemId: string): Promise<boolean> => {
       try {
         const fromUid = auth.currentUser?.uid || currentUserRef.current?.id || 'security';
+        const actorRole = currentUserRef.current?.role || 'security';
         if (!isDemoMode) {
           const { confirmItemCustodyInFirestore } = await import('../services/firestore/items.ts');
           await confirmItemCustodyInFirestore(itemId);
         }
         patchFeedItem(itemId, { custodyStatus: 'confirmed' });
         const target = mergedItemsRef.current.find((i) => i.id === itemId);
+        if (!isDemoMode) {
+          import('../services/firestore/auditLogs.ts')
+            .then(({ recordAuditLog }) =>
+              recordAuditLog({
+                action: 'custody_confirmed',
+                actorRole,
+                targetType: 'item',
+                targetId: itemId,
+                summary: `Confirmed physical desk custody for "${target?.title || itemId}".`,
+              })
+            )
+            .catch(() => {});
+        }
         if (target?.authorId && target.authorId !== fromUid) {
           dispatchNotification({
             recipientUid: target.authorId,
@@ -349,13 +381,25 @@ export function useItemsFeed({
   const handleDeleteItem = useCallback(
     async (itemId: string): Promise<boolean> => {
       try {
+        const target = mergedItemsRef.current.find((i) => i.id === itemId);
+        const actorRole = currentUserRef.current?.role || 'student';
         if (!isDemoMode) {
-          const target = mergedItemsRef.current.find((i) => i.id === itemId);
           const { deleteItemFromFirestore } = await import('../services/firestore/items.ts');
           await deleteItemFromFirestore(itemId, {
             isAdmin: canUserModerate(currentUserRef.current),
             item: target,
           });
+          import('../services/firestore/auditLogs.ts')
+            .then(({ recordAuditLog }) =>
+              recordAuditLog({
+                action: 'item_deleted',
+                actorRole,
+                targetType: 'item',
+                targetId: itemId,
+                summary: `Deleted item notice "${target?.title || itemId}".`,
+              })
+            )
+            .catch(() => {});
         }
         setItems((prev) => prev.filter((it) => it.id !== itemId));
         setOlderItems((prev) => prev.filter((it) => it.id !== itemId));

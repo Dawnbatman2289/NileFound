@@ -257,6 +257,21 @@ export function useClaims({
         );
         patchItemLists(itemId, 'verified');
 
+        if (!isDemoMode) {
+          const actorRole = currentUser?.role || 'student';
+          import('../services/firestore/auditLogs.ts')
+            .then(({ recordAuditLog }) =>
+              recordAuditLog({
+                action: 'claim_approved',
+                actorRole,
+                targetType: 'claim',
+                targetId: claimId,
+                summary: `Approved ownership claim for "${claim?.itemTitle || itemId}".`,
+              })
+            )
+            .catch(() => {});
+        }
+
         if (claim?.claimantId) {
           dispatchNotification({
             recipientUid: claim.claimantId,
@@ -298,6 +313,21 @@ export function useClaims({
         }
         setClaims((prev) => prev.map((c) => (c.id === claimId ? { ...c, status: 'rejected' } : c)));
         patchItemLists(claim.itemId, nextItemStatus);
+
+        if (!isDemoMode) {
+          const actorRole = currentUser?.role || 'student';
+          import('../services/firestore/auditLogs.ts')
+            .then(({ recordAuditLog }) =>
+              recordAuditLog({
+                action: 'claim_rejected',
+                actorRole,
+                targetType: 'claim',
+                targetId: claimId,
+                summary: `Rejected ownership claim for "${claim.itemTitle}".`,
+              })
+            )
+            .catch(() => {});
+        }
 
         if (claim.claimantId) {
           dispatchNotification({
