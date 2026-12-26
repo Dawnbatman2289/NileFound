@@ -320,6 +320,37 @@ export function useClaims({
     [isDemoMode, currentUser, setClaims, patchItemLists, dispatchNotification]
   );
 
+  const handleWithdrawClaim = useCallback(
+    async (claimId: string, itemId: string): Promise<boolean> => {
+      try {
+        const claim = claimsRef.current.find((c) => c.id === claimId);
+        if (claim && claim.status !== 'pending') {
+          throw new Error('Only pending claims can be withdrawn.');
+        }
+        if (!isDemoMode) {
+          const { withdrawClaimInFirestore } = await import('../services/firestore/claims.ts');
+          await withdrawClaimInFirestore(claimId, itemId);
+        }
+        const remainingPendingForItem = claimsRef.current.some(
+          (c) => c.itemId === itemId && c.id !== claimId && c.status === 'pending'
+        );
+        setClaims((prev) => prev.filter((c) => c.id !== claimId));
+        if (!remainingPendingForItem) {
+          patchItemLists(itemId, 'open');
+        }
+        return true;
+      } catch (err) {
+        reportError('handleWithdrawClaim failed', err);
+        dispatch({
+          type: 'SET_ERROR',
+          error: err instanceof Error ? err.message : 'Could not withdraw claim. Please try again.',
+        });
+        return false;
+      }
+    },
+    [isDemoMode, setClaims, patchItemLists]
+  );
+
   const removeClaimsForItem = useCallback(
     (itemId: string) => setClaims((prev) => prev.filter((c) => c.itemId !== itemId)),
     [setClaims]
@@ -339,6 +370,7 @@ export function useClaims({
       handleFetchClaimPrivateDetails,
       handleClaimSuccess,
       handleResubmitClaim,
+      handleWithdrawClaim,
       handleApproveClaim,
       handleRejectClaim,
       removeClaimsForItem,
@@ -355,6 +387,7 @@ export function useClaims({
       handleFetchClaimPrivateDetails,
       handleClaimSuccess,
       handleResubmitClaim,
+      handleWithdrawClaim,
       handleApproveClaim,
       handleRejectClaim,
       removeClaimsForItem,

@@ -1935,4 +1935,100 @@ test('security hardening blocks authorEmail update spoofing, desk-held finder re
   );
 });
 
+test('owners can edit open item details (locked once claimed) and claimants can atomically withdraw pending claims', async () => {
+  const claimId = `editableFound_${CLAIMANT_UID}`;
+  const createdAt = new Date();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const adminDb = ctx.firestore();
+    await setDoc(doc(adminDb, 'items/editableFound'), {
+      title: 'Blue Scientific Calculator',
+      type: 'found',
+      category: 'calculator',
+      description: 'Found on desk.',
+      location: 'Block A',
+      status: 'open',
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      createdAt,
+      updatedAt: createdAt,
+    });
+  });
+
+  const finderDb = testEnv.authenticatedContext(FINDER_UID, verifiedToken(FINDER_EMAIL)).firestore();
+  const claimantDb = testEnv.authenticatedContext(CLAIMANT_UID, verifiedToken(CLAIMANT_EMAIL)).firestore();
+
+  // Allowed: owner edits editable fields while status is 'open'
+  await assertSucceeds(
+    updateDoc(doc(finderDb, 'items/editableFound'), {
+      title: 'Casio Blue Scientific Calculator',
+      description: 'Found on desk near window.',
+      location: 'Block B',
+      locationDetails: 'Room 204',
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // Denied: owner cannot change immutable category or holdingLocation during edit
+  await assertFails(
+    updateDoc(doc(finderDb, 'items/editableFound'), {
+      category: 'phone_tech',
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // Claimant files a pending claim atomically
+  const claimBatch = writeBatch(claimantDb);
+  claimBatch.set(doc(claimantDb, `claims/${claimId}`), {
+    itemId: 'editableFound',
+    itemTitle: 'Casio Blue Scientific Calculator',
+    claimantId: CLAIMANT_UID,
+    finderId: FINDER_UID,
+    status: 'pending',
+    resubmitted: false,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  claimBatch.set(doc(claimantDb, `items/editableFound/privateClaims/${claimId}`), {
+    itemId: 'editableFound',
+    claimId,
+    claimantId: CLAIMANT_UID,
+    claimantName: 'Claimant',
+    claimantEmail: CLAIMANT_EMAIL,
+    submittedAnswer: 'Initials on back',
+    createdAt: serverTimestamp(),
+  });
+  claimBatch.update(doc(claimantDb, 'items/editableFound'), {
+    status: 'claim_requested',
+    updatedAt: serverTimestamp(),
+  });
+  await assertSucceeds(claimBatch.commit());
+
+  // Denied: owner cannot edit details once status is 'claim_requested'
+  await assertFails(
+    updateDoc(doc(finderDb, 'items/editableFound'), {
+      title: 'Bait and Switch Title',
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // Allowed: claimant atomically withdraws pending claim + privateClaim and reverts item to 'open'
+  const withdrawBatch = writeBatch(claimantDb);
+  withdrawBatch.delete(doc(claimantDb, `items/editableFound/privateClaims/${claimId}`));
+  withdrawBatch.delete(doc(claimantDb, `claims/${claimId}`));
+  withdrawBatch.update(doc(claimantDb, 'items/editableFound'), {
+    status: 'open',
+    updatedAt: serverTimestamp(),
+  });
+  await assertSucceeds(withdrawBatch.commit());
+
+  // Allowed again: owner can edit now that item is back to 'open'
+  await assertSucceeds(
+    updateDoc(doc(finderDb, 'items/editableFound'), {
+      description: 'Updated description after claim withdrawal.',
+      updatedAt: serverTimestamp(),
+    })
+  );
+});
+
+
 

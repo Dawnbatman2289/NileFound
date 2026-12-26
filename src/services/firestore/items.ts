@@ -7,7 +7,7 @@
 
 import {
   collection, doc, getDoc, getDocs, getCountFromServer, updateDoc, onSnapshot,
-  query, orderBy, where, limit, startAfter, writeBatch, serverTimestamp,
+  query, orderBy, where, limit, startAfter, writeBatch, serverTimestamp, deleteField,
   Query, QueryDocumentSnapshot, DocumentData, Unsubscribe,
 } from 'firebase/firestore';
 import { db, auth, handleFirestoreError, OperationType } from '../../lib/firebase.ts';
@@ -299,6 +299,51 @@ export async function updateItemStatusInFirestore(itemId: string, status: Campus
   try {
     assertFirestoreReady();
     await updateDoc(doc(db, ITEMS, itemId), { status, updatedAt: serverTimestamp() });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `${ITEMS}/${itemId}`);
+  }
+}
+
+export interface EditableItemDetails {
+  title: string;
+  description: string;
+  location: string;
+  locationDetails?: string;
+  dateLostOrFound?: string;
+}
+
+export async function updateItemDetailsInFirestore(
+  itemId: string,
+  updates: EditableItemDetails
+): Promise<EditableItemDetails> {
+  const cleanTitle = updates.title.trim().slice(0, 100);
+  if (cleanTitle.length < 2) {
+    throw new Error('Item title must be at least 2 characters.');
+  }
+  const cleanDescription = updates.description.trim().slice(0, 1000);
+  const cleanLocation = normalizeCustomLocation(updates.location);
+  const cleanLocationDetails = updates.locationDetails?.trim().slice(0, 160) || '';
+  const cleanDate = updates.dateLostOrFound?.trim().slice(0, 40) || '';
+
+  const payload: Record<string, unknown> = {
+    title: cleanTitle,
+    description: cleanDescription,
+    location: cleanLocation,
+    locationDetails: cleanLocationDetails ? cleanLocationDetails : deleteField(),
+    ...(cleanDate ? { dateLostOrFound: cleanDate } : {}),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    assertFirestoreReady();
+    await updateDoc(doc(db, ITEMS, itemId), payload);
+    return {
+      title: cleanTitle,
+      description: cleanDescription,
+      location: cleanLocation,
+      locationDetails: cleanLocationDetails || undefined,
+      ...(cleanDate ? { dateLostOrFound: cleanDate } : {}),
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `${ITEMS}/${itemId}`);
   }

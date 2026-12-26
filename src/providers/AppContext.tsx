@@ -49,6 +49,8 @@ export interface AppContextValue {
   setIsPrivacyModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
   selectedItemForClaim: CampusItem | null;
   setSelectedItemForClaim: React.Dispatch<React.SetStateAction<CampusItem | null>>;
+  editingItem: CampusItem | null;
+  setEditingItem: React.Dispatch<React.SetStateAction<CampusItem | null>>;
   activeChatTarget: { claim: ClaimRecord; item?: CampusItem } | null;
   closeChatModal: () => void;
   openClaimChat: (claim: ClaimRecord, item?: CampusItem) => void;
@@ -102,6 +104,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [reportPrefill, setReportPrefill] = useState<ReportPrefill | null>(null);
   const [isPrivacyModalOpen, setIsPrivacyModalOpen] = useState(false);
   const [selectedItemForClaim, setSelectedItemForClaim] = useState<CampusItem | null>(null);
+  const [editingItem, setEditingItem] = useState<CampusItem | null>(null);
   const [activeChatTarget, setActiveChatTarget] = useState<{ claim: ClaimRecord; item?: CampusItem } | null>(null);
   const [savedDraftCount, setSavedDraftCount] = useState(0);
   const lastChatNotifSentRef = useRef<Record<string, number>>({});
@@ -349,6 +352,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setIsPrivacyModalOpen,
       selectedItemForClaim,
       setSelectedItemForClaim,
+      editingItem,
+      setEditingItem,
       activeChatTarget,
       closeChatModal,
       openClaimChat,
@@ -371,7 +376,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [
       activeTab, setActiveTab, isOnline, lowDataMode, isDarkMode, toggleDarkMode,
       savedDraftCount, markDraftSaved, markDraftCleared, isReportModalOpen, reportPrefill,
-      openReportModal, closeReportModal, isPrivacyModalOpen, selectedItemForClaim,
+      openReportModal, closeReportModal, isPrivacyModalOpen, selectedItemForClaim, editingItem,
       activeChatTarget, closeChatModal, openClaimChat, unreadChatClaimIds, pendingClaimsCount,
       authSession, notifState, itemsFeed, claimsState, handleSetDemoMode,
       handleResetAllDemoData, handleAppLogout, handleSelectNotificationItem, handleClaimItem,

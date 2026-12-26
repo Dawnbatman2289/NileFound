@@ -28,7 +28,7 @@ export const QUICK_HANDOVER_PROMPTS: Record<'Finder' | 'Claimant' | 'Staff', str
   ],
 };
 
-const APP_TAB_ORDER = ['feed', 'admin', 'login'] as const;
+const APP_TAB_ORDER = ['feed', 'activity', 'admin', 'login'] as const;
 const DESK_TAB_ORDER = ['claims', 'custody', 'all_items', 'roles', 'personas'] as const;
 
 export function getDirectionalTabClass(
