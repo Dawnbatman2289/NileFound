@@ -361,7 +361,7 @@ test('claim creation requires deterministic ID, blocks self-claims, lets finder 
     })
   );
   await assertSucceeds(
-    setDoc(doc(finderDb, 'notifications/real1'), {
+    setDoc(doc(finderDb, `notifications/claim_approved_${claimId}`), {
       recipientUid: CLAIMANT_UID,
       fromUid: FINDER_UID,
       type: 'claim_approved',
@@ -825,9 +825,11 @@ test('notification rules allow valid claim_received/match_alert/item_returned an
   const claimantDb = testEnv.authenticatedContext(CLAIMANT_UID, verifiedToken(CLAIMANT_EMAIL)).firestore();
   const intruderDb = testEnv.authenticatedContext(INTRUDER_UID, verifiedToken(INTRUDER_EMAIL)).firestore();
 
-  // Valid claim_received from claimant to finder
+  const bagClaimId = `foundBag_${CLAIMANT_UID}`;
+
+  // Valid claim_received from claimant to finder (deterministic ID)
   await assertSucceeds(
-    setDoc(doc(claimantDb, 'notifications/nClaim1'), {
+    setDoc(doc(claimantDb, `notifications/claim_received_${bagClaimId}`), {
       recipientUid: FINDER_UID,
       fromUid: CLAIMANT_UID,
       type: 'claim_received',
@@ -835,14 +837,14 @@ test('notification rules allow valid claim_received/match_alert/item_returned an
       message: 'A new ownership claim was filed for your item.',
       read: false,
       itemId: 'foundBag',
-      claimId: `foundBag_${CLAIMANT_UID}`,
+      claimId: bagClaimId,
       createdAt: serverTimestamp(),
     })
   );
 
   // Intruder cannot spoof item_returned or match_alert without an owned source item
   await assertFails(
-    setDoc(doc(intruderDb, 'notifications/nSpoofRet'), {
+    setDoc(doc(intruderDb, 'notifications/item_returned_foundBag'), {
       recipientUid: FINDER_UID,
       fromUid: INTRUDER_UID,
       type: 'item_returned',
@@ -854,7 +856,7 @@ test('notification rules allow valid claim_received/match_alert/item_returned an
     })
   );
   await assertFails(
-    setDoc(doc(intruderDb, 'notifications/nSpoofMatch'), {
+    setDoc(doc(intruderDb, 'notifications/match_foundBag_lostBag'), {
       recipientUid: CLAIMANT_UID,
       fromUid: INTRUDER_UID,
       type: 'match_alert',
@@ -867,9 +869,9 @@ test('notification rules allow valid claim_received/match_alert/item_returned an
     })
   );
 
-  // Finder can send valid match_alert backed by sourceItemId + item_returned, but deprecated admin_review is denied
+  // Finder can send valid match_alert backed by opposite-type sourceItemId with deterministic ID
   await assertSucceeds(
-    setDoc(doc(finderDb, 'notifications/nMatchOk'), {
+    setDoc(doc(finderDb, 'notifications/match_foundBag_lostBag'), {
       recipientUid: CLAIMANT_UID,
       fromUid: FINDER_UID,
       type: 'match_alert',
@@ -881,8 +883,28 @@ test('notification rules allow valid claim_received/match_alert/item_returned an
       createdAt: serverTimestamp(),
     })
   );
+
+  // item_returned is denied before item status is actually 'returned'
+  await assertFails(
+    setDoc(doc(finderDb, 'notifications/item_returned_foundBag'), {
+      recipientUid: FINDER_UID,
+      fromUid: FINDER_UID,
+      type: 'item_returned',
+      title: 'Item returned',
+      message: 'Your reported item was marked returned.',
+      read: false,
+      itemId: 'foundBag',
+      createdAt: serverTimestamp(),
+    })
+  );
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await updateDoc(doc(ctx.firestore(), 'items/foundBag'), { status: 'returned' });
+  });
+
+  // item_returned succeeds with deterministic ID once item is marked returned
   await assertSucceeds(
-    setDoc(doc(finderDb, 'notifications/nRetOk'), {
+    setDoc(doc(finderDb, 'notifications/item_returned_foundBag'), {
       recipientUid: FINDER_UID,
       fromUid: FINDER_UID,
       type: 'item_returned',
@@ -1793,4 +1815,124 @@ test('claimants cannot strip privateClaims from active claims, and finders can a
   cleanupBatch.delete(doc(finderDb, 'items/cleanupItem'));
   await assertSucceeds(cleanupBatch.commit());
 });
+
+test('security hardening blocks authorEmail update spoofing, desk-held finder rejections, foreign Storage URLs, and notification spam', async () => {
+  const claimId = `deskHeldItem_${CLAIMANT_UID}`;
+  const createdAt = new Date();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const adminDb = ctx.firestore();
+    await setDoc(doc(adminDb, 'items/deskHeldItem'), {
+      title: 'Silver Watch',
+      type: 'found',
+      category: 'other',
+      description: 'Handed to main gate security.',
+      location: 'Main Gate',
+      status: 'claim_requested',
+      holdingLocation: 'security_main_gate',
+      custodyStatus: 'confirmed',
+      authorId: FINDER_UID,
+      createdAt,
+      updatedAt: createdAt,
+    });
+    await setDoc(doc(adminDb, 'items/deskHeldItem/private/details'), {
+      itemId: 'deskHeldItem',
+      authorId: FINDER_UID,
+      authorName: 'Finder',
+      authorEmail: FINDER_EMAIL,
+      createdAt,
+    });
+    await setDoc(doc(adminDb, `claims/${claimId}`), {
+      itemId: 'deskHeldItem',
+      itemTitle: 'Silver Watch',
+      claimantId: CLAIMANT_UID,
+      finderId: FINDER_UID,
+      status: 'pending',
+      createdAt,
+      updatedAt: createdAt,
+    });
+    await setDoc(doc(adminDb, 'items/foundPeer'), {
+      title: 'Black Keys',
+      type: 'found',
+      category: 'keys',
+      description: 'Found near library.',
+      location: 'Library',
+      status: 'open',
+      holdingLocation: 'finder_holding',
+      authorId: CLAIMANT_UID,
+      createdAt,
+      updatedAt: createdAt,
+    });
+  });
+
+  const finderDb = testEnv.authenticatedContext(FINDER_UID, verifiedToken(FINDER_EMAIL)).firestore();
+  const masterDb = testEnv.authenticatedContext(MASTER_UID, verifiedToken(MASTER_EMAIL)).firestore();
+
+  // Denied: author cannot spoof authorEmail by updating private/details after creation
+  await assertFails(
+    updateDoc(doc(finderDb, 'items/deskHeldItem/private/details'), {
+      authorEmail: CLAIMANT_EMAIL,
+    })
+  );
+
+  // Allowed: master admin can update private/details while preserving authorId and authorEmail
+  await assertSucceeds(
+    updateDoc(doc(masterDb, 'items/deskHeldItem/private/details'), {
+      authorName: 'Finder Updated',
+    })
+  );
+
+  // Denied: finder cannot unilaterally reject a claim once the item is held by Campus Security
+  await assertFails(
+    updateDoc(doc(finderDb, `claims/${claimId}`), {
+      status: 'rejected',
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // Denied: foreign GCS / Firebase Storage bucket URL on item creation
+  await assertFails(
+    setDoc(doc(finderDb, 'items/foreignImgItem'), {
+      title: 'Foreign Image Test',
+      type: 'found',
+      category: 'other',
+      description: 'Trying to point to an attacker bucket.',
+      location: 'Block A',
+      status: 'open',
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      imageUrl: 'https://storage.googleapis.com/attacker-bucket/tracker.png',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // Denied: non-deterministic notification ID spam and same-type match_alert spam
+  await assertFails(
+    setDoc(doc(finderDb, 'notifications/randomMatchSpam1'), {
+      recipientUid: CLAIMANT_UID,
+      fromUid: FINDER_UID,
+      type: 'match_alert',
+      title: 'Possible item match',
+      message: 'A possible match was found for your report.',
+      read: false,
+      itemId: 'foundPeer',
+      sourceItemId: 'deskHeldItem',
+      createdAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(finderDb, 'notifications/match_deskHeldItem_foundPeer'), {
+      recipientUid: CLAIMANT_UID,
+      fromUid: FINDER_UID,
+      type: 'match_alert',
+      title: 'Possible item match',
+      message: 'A possible match was found for your report.',
+      read: false,
+      itemId: 'foundPeer',
+      sourceItemId: 'deskHeldItem',
+      createdAt: serverTimestamp(),
+    })
+  );
+});
+
 

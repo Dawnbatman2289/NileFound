@@ -32,7 +32,7 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   'auth/invalid-credential': 'The email or password is not correct. Switch to "Create an account" if you have not registered yet.',
   'auth/invalid-login-credentials': 'The email or password is not correct. Switch to "Create an account" if you have not registered yet.',
   'auth/wrong-password': 'The email or password is not correct. Switch to "Create an account" if you have not registered yet.',
-  'auth/user-not-found': 'No account was found for this email. Switch to "Create an account" to register.',
+  'auth/user-not-found': 'The email or password is not correct. Switch to "Create an account" if you have not registered yet.',
   'auth/email-already-in-use': 'An account already exists for this email. Try "Sign in" or "Continue with Google".',
   'auth/weak-password': 'Choose a password with at least 8 characters, including a letter and a number.',
   'auth/account-exists-with-different-credential': 'An account already exists with another sign-in method. Try "Continue with Google".',

@@ -27,7 +27,8 @@ export const MAX_FIRESTORE_DATA_URL_CHARS = 135000;
 export const MAX_THUMB_DATA_URL_CHARS = 4096;
 
 const VALID_IMAGE_DATA_URL_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]{16,}$/;
-const VALID_HTTPS_IMAGE_URL_RE = /^https:\/\/[^\s]+$/i;
+const VALID_STORAGE_HTTPS_URL_RE =
+  /^https:\/\/(?:firebasestorage\.googleapis\.com\/v0\/b\/kempt-coyote-nc70r\.(?:firebasestorage\.app|appspot\.com)\/o\/|storage\.googleapis\.com\/kempt-coyote-nc70r\.(?:firebasestorage\.app|appspot\.com)\/)[^\s]+$/i;
 const VALID_BLOB_PREVIEW_URL_RE = /^blob:[^\s]+$/i;
 
 export function isValidImageDataUrl(src?: string | null): src is string {
@@ -35,7 +36,7 @@ export function isValidImageDataUrl(src?: string | null): src is string {
 }
 
 export function isValidStorageImageUrl(src?: string | null): src is string {
-  return typeof src === 'string' && VALID_HTTPS_IMAGE_URL_RE.test(src.trim());
+  return typeof src === 'string' && VALID_STORAGE_HTTPS_URL_RE.test(src.trim());
 }
 
 export function isValidDisplayImageUrl(src?: string | null): src is string {
@@ -43,7 +44,7 @@ export function isValidDisplayImageUrl(src?: string | null): src is string {
   const trimmed = src.trim();
   return (
     VALID_IMAGE_DATA_URL_RE.test(trimmed) ||
-    VALID_HTTPS_IMAGE_URL_RE.test(trimmed) ||
+    VALID_STORAGE_HTTPS_URL_RE.test(trimmed) ||
     VALID_BLOB_PREVIEW_URL_RE.test(trimmed)
   );
 }

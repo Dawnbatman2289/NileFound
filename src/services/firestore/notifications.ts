@@ -91,11 +91,29 @@ export async function saveNotificationToFirestore(notification: {
     ...(notification.sourceItemId && { sourceItemId: notification.sourceItemId.slice(0, 128) }),
   };
 
+  const itemId = notification.itemId ? notification.itemId.slice(0, 128) : undefined;
+  const sourceItemId = notification.sourceItemId ? notification.sourceItemId.slice(0, 128) : undefined;
+
   try {
+    let deterministicId: string | undefined;
     if (notification.type === 'chat_message' && claimId) {
-      const docId = `chat_${claimId}_${recipientUid}`;
-      await setDoc(doc(db, NOTIFICATIONS, docId), payload);
-      return docId;
+      deterministicId = `chat_${claimId}_${recipientUid}`;
+    } else if (notification.type === 'match_alert' && sourceItemId && itemId) {
+      deterministicId = `match_${sourceItemId}_${itemId}`;
+    } else if (
+      (notification.type === 'claim_received' ||
+        notification.type === 'claim_approved' ||
+        notification.type === 'claim_rejected') &&
+      claimId
+    ) {
+      deterministicId = `${notification.type}_${claimId}`;
+    } else if ((notification.type === 'item_returned' || notification.type === 'custody_confirmed') && itemId) {
+      deterministicId = `${notification.type}_${itemId}`;
+    }
+
+    if (deterministicId && /^[a-zA-Z0-9_-]{1,128}$/.test(deterministicId)) {
+      await setDoc(doc(db, NOTIFICATIONS, deterministicId), payload);
+      return deterministicId;
     }
     if (notification.id && /^[a-zA-Z0-9_-]{1,128}$/.test(notification.id)) {
       await setDoc(doc(db, NOTIFICATIONS, notification.id), payload);
