@@ -28,11 +28,14 @@ import {
   resolveChatNotificationRecipient,
   shouldSendChatNotification,
 } from '../utils/chat.ts';
+import { parseItemIdFromPath } from '../utils/shareLinks.ts';
 
 export interface AppContextValue {
   activeTab: AppTab;
   prevTab: AppTab;
   setActiveTab: (tab: AppTab) => void;
+  sharedItemId: string | null;
+  clearSharedItemId: () => void;
   isOnline: boolean;
   lowDataMode: boolean;
   setLowDataMode: React.Dispatch<React.SetStateAction<boolean>>;
@@ -81,6 +84,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       prevTabRef.current = curr;
       return nextTab;
     });
+  }, []);
+
+  const [sharedItemId, setSharedItemId] = useState<string | null>(() =>
+    typeof window !== 'undefined' ? parseItemIdFromPath(window.location.pathname) : null
+  );
+
+  const clearSharedItemId = useCallback(() => {
+    setSharedItemId(null);
+    if (typeof window !== 'undefined' && parseItemIdFromPath(window.location.pathname)) {
+      window.history.replaceState(null, '', '/');
+    }
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setSharedItemId(parseItemIdFromPath(window.location.pathname));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
   const [isOnline, setIsOnline] = useState(navigator.onLine);
@@ -336,6 +358,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       activeTab,
       prevTab: prevTabRef.current,
       setActiveTab,
+      sharedItemId,
+      clearSharedItemId,
       isOnline,
       lowDataMode,
       setLowDataMode,
@@ -374,7 +398,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       navigateToLogin,
     }),
     [
-      activeTab, setActiveTab, isOnline, lowDataMode, isDarkMode, toggleDarkMode,
+      activeTab, setActiveTab, sharedItemId, clearSharedItemId, isOnline, lowDataMode, isDarkMode, toggleDarkMode,
       savedDraftCount, markDraftSaved, markDraftCleared, isReportModalOpen, reportPrefill,
       openReportModal, closeReportModal, isPrivacyModalOpen, selectedItemForClaim, editingItem,
       activeChatTarget, closeChatModal, openClaimChat, unreadChatClaimIds, pendingClaimsCount,

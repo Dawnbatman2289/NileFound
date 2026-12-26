@@ -18,11 +18,60 @@ import { normalizeCustomLocation } from '../../config/locations.ts';
 import { reportError } from '../../components/ErrorBoundary.tsx';
 import {
   ITEMS, CLAIMS, ITEMS_PAGE_SIZE, CampusAuditCounts, ItemPage, ItemPrivateDetails,
-  assertFirestoreReady, mapDocToCampusItem, withOfflineRetry,
+  assertFirestoreReady, mapDocToCampusItem, toIsoString, withOfflineRetry,
 } from './helpers.ts';
 import { fetchUserRole } from './roles.ts';
 import { encodePhotoForFirestoreFallback, isValidStorageImageUrl } from '../../utils/imageCompressor.ts';
 import { planItemDeleteBatches } from '../../utils/claimDecision.ts';
+import { getSanitizedPublicTitle } from '../../utils/shareLinks.ts';
+
+const PUBLIC_PREVIEWS = 'publicPreviews';
+
+export interface PublicItemPreview {
+  itemId: string;
+  type: ItemType;
+  category: ItemCategory;
+  title: string;
+  location: string;
+  status: CampusItem['status'];
+  holdingLocation: CampusItem['holdingLocation'];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export async function fetchPublicPreviewById(itemId: string): Promise<PublicItemPreview | null> {
+  try {
+    assertFirestoreReady();
+    const snap = await withOfflineRetry(() => getDoc(doc(db, PUBLIC_PREVIEWS, itemId)));
+    if (!snap.exists()) return null;
+    const d = snap.data();
+    return {
+      itemId: d.itemId || snap.id,
+      type: d.type === 'found' ? 'found' : 'lost',
+      category: d.category || 'other',
+      title: d.title || 'Campus Notice',
+      location: d.location || 'Nile University Campus',
+      status: d.status || 'open',
+      holdingLocation: d.holdingLocation || 'finder_holding',
+      createdAt: toIsoString(d.createdAt),
+      updatedAt: toIsoString(d.updatedAt),
+    };
+  } catch (error) {
+    reportError(`fetchPublicPreviewById(${itemId})`, error);
+    return null;
+  }
+}
+
+export async function fetchItemById(itemId: string): Promise<CampusItem | null> {
+  try {
+    assertFirestoreReady();
+    const snap = await withOfflineRetry(() => getDoc(doc(db, ITEMS, itemId)));
+    if (!snap.exists()) return null;
+    return mapDocToCampusItem(snap);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `${ITEMS}/${itemId}`);
+  }
+}
 
 let storageUnavailableForSession = false;
 
@@ -209,6 +258,21 @@ export async function saveItemToFirestore(item: CampusItem, user?: User | null):
   try {
     const batch = writeBatch(db);
     batch.set(itemRef, payload);
+    batch.set(doc(db, PUBLIC_PREVIEWS, itemRef.id), {
+      itemId: itemRef.id,
+      type: item.type,
+      category: item.category,
+      title: getSanitizedPublicTitle({
+        title: item.title,
+        type: item.type,
+        category: item.category,
+      }),
+      location: normalizeCustomLocation(item.location),
+      status: 'open',
+      holdingLocation: resolvedHoldingLocation,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
     batch.set(doc(db, ITEMS, itemRef.id, 'private', 'details'), {
       itemId: itemRef.id,
       authorId: uid,
@@ -299,6 +363,7 @@ export async function updateItemStatusInFirestore(itemId: string, status: Campus
   try {
     assertFirestoreReady();
     await updateDoc(doc(db, ITEMS, itemId), { status, updatedAt: serverTimestamp() });
+    await updateDoc(doc(db, PUBLIC_PREVIEWS, itemId), { status, updatedAt: serverTimestamp() }).catch(() => {});
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `${ITEMS}/${itemId}`);
   }
@@ -314,7 +379,8 @@ export interface EditableItemDetails {
 
 export async function updateItemDetailsInFirestore(
   itemId: string,
-  updates: EditableItemDetails
+  updates: EditableItemDetails,
+  meta?: { type: ItemType; category: ItemCategory }
 ): Promise<EditableItemDetails> {
   const cleanTitle = updates.title.trim().slice(0, 100);
   if (cleanTitle.length < 2) {
@@ -337,6 +403,14 @@ export async function updateItemDetailsInFirestore(
   try {
     assertFirestoreReady();
     await updateDoc(doc(db, ITEMS, itemId), payload);
+    const publicTitle = meta
+      ? getSanitizedPublicTitle({ title: cleanTitle, type: meta.type, category: meta.category })
+      : cleanTitle;
+    await updateDoc(doc(db, PUBLIC_PREVIEWS, itemId), {
+      ...(meta?.category === 'student_id' ? {} : { title: publicTitle }),
+      location: cleanLocation,
+      updatedAt: serverTimestamp(),
+    }).catch(() => {});
     return {
       title: cleanTitle,
       description: cleanDescription,
@@ -508,9 +582,10 @@ export async function deleteItemFromFirestore(itemId: string, options?: DeleteIt
         .map((snap) => snap.ref);
     }
 
+    const publicPreviewRef = doc(db, PUBLIC_PREVIEWS, itemId);
     const batches = planItemDeleteBatches(
       claimGroups,
-      [...subdocRefs, ...privateClaimsDocs.map((d) => d.ref), itemRef]
+      [...subdocRefs, ...privateClaimsDocs.map((d) => d.ref), publicPreviewRef, itemRef]
     );
     for (const refsChunk of batches) {
       const batch = writeBatch(db);

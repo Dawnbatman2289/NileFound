@@ -136,6 +136,21 @@ service cloud.firestore {
         && (!('isSensitiveId' in data) || (data.isSensitiveId is bool));
     }
 
+    function isValidPublicPreview(data, itemId) {
+      return data.keys().hasAll(['itemId', 'type', 'category', 'title', 'location', 'status', 'holdingLocation', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['itemId', 'type', 'category', 'title', 'location', 'status', 'holdingLocation', 'createdAt', 'updatedAt'])
+        && data.itemId is string && data.itemId == itemId
+        && data.type in ['lost', 'found']
+        && data.category in ['student_id', 'phone_tech', 'power_bank', 'calculator', 'flash_drive', 'keys', 'bag_backpack', 'lab_coat_clothing', 'books_notes', 'other']
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 100
+        && (data.category != 'student_id' || data.title in ['A student ID card was found', 'A student ID card was reported lost'])
+        && data.location is string && data.location.size() >= 2 && data.location.size() <= 100
+        && data.status in ['open', 'claim_requested', 'verified', 'returned', 'expired']
+        && data.holdingLocation in ['finder_holding', 'security_main_gate', 'student_affairs_office', 'faculty_officer', 'library_desk']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidItemMedia(data, itemId) {
       return data.keys().hasAll(['itemId', 'authorId', 'dataUrl', 'createdAt'])
         && data.keys().hasOnly(['itemId', 'authorId', 'dataUrl', 'createdAt'])
@@ -452,6 +467,33 @@ service cloud.firestore {
           || (isVerifiedUser() && resource.data.authorId == request.auth.uid)
         );
       }
+    }
+
+    // Strictly sanitized, get-only public previews for signed-out /item/:id links (no PII, no list)
+    match /publicPreviews/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if false;
+      allow create: if isValidId(itemId) && isVerifiedUser()
+        && isValidPublicPreview(incoming(), itemId)
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/items/$(itemId))
+        && getAfter(/databases/$(database)/documents/items/$(itemId)).data.authorId == request.auth.uid;
+      allow update: if isValidId(itemId) && isVerifiedUser()
+        && isValidPublicPreview(incoming(), itemId)
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/items/$(itemId))
+        && (isStaffOrAdmin() || get(/databases/$(database)/documents/items/$(itemId)).data.authorId == request.auth.uid);
+      allow delete: if isValidId(itemId) && (
+        isAdmin()
+        || (
+          isVerifiedUser()
+          && exists(/databases/$(database)/documents/items/$(itemId))
+          && get(/databases/$(database)/documents/items/$(itemId)).data.authorId == request.auth.uid
+        )
+      );
     }
 
     // Claims collection (deterministic ID: ${itemId}_${claimantUid})

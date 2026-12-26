@@ -18,10 +18,13 @@ import {
   RotateCcw,
   Plus,
   ShieldCheck,
+  Share2,
 } from 'lucide-react';
 import { CampusItem, ClaimRecord, User } from '../types/index.ts';
 import { formatRelativeTime } from '../utils/dateFormatter.ts';
 import { isClaimChatWritable } from '../utils/chat.ts';
+import { buildWhatsAppHandoverFollowUpUrl } from '../utils/shareLinks.ts';
+import { ShareItemButtons } from './ShareItemButtons.tsx';
 
 type ActivitySection = 'reports' | 'claims' | 'chats';
 
@@ -299,6 +302,8 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
                           </span>
                         )}
                       </div>
+
+                      <ShareItemButtons item={item} compact />
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E6DFD3] dark:border-[#2E2A24]">
@@ -403,6 +408,18 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
                           <span>Handover Chat</span>
                           {hasUnread && <span className="w-2 h-2 rounded-full bg-[#E8A317]" aria-label="Unread messages" />}
                         </button>
+                      )}
+
+                      {claim.status === 'approved' && (
+                        <a
+                          href={buildWhatsAppHandoverFollowUpUrl(claim.itemTitle, claim.itemId)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[40px] rounded-[10px] bg-[#25D366]/15 hover:bg-[#25D366]/25 text-[#1B5633] dark:text-[#75CE9A] border border-[#2F7D4F]/30 text-xs font-semibold"
+                        >
+                          <Share2 className="w-3.5 h-3.5" />
+                          <span>WhatsApp Follow-Up</span>
+                        </a>
                       )}
 
                       {canResubmit && item && (

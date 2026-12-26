@@ -418,7 +418,11 @@ export function useItemsFeed({
         return;
       }
       const { updateItemDetailsInFirestore } = await import('../services/firestore/items.ts');
-      const saved = await updateItemDetailsInFirestore(itemId, updates);
+      const saved = await updateItemDetailsInFirestore(
+        itemId,
+        updates,
+        target ? { type: target.type, category: target.category } : undefined
+      );
       patchFeedItem(itemId, saved);
     },
     [isDemoMode, patchFeedItem]

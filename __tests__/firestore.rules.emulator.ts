@@ -2030,5 +2030,84 @@ test('owners can edit open item details (locked once claimed) and claimants can 
   );
 });
 
+test('publicPreviews allows unauthenticated get only, denies list, enforces student_id redaction, and restricts writes to item owner', async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const finderDb = testEnv.authenticatedContext(FINDER_UID, verifiedToken(FINDER_EMAIL)).firestore();
+  const intruderDb = testEnv.authenticatedContext(INTRUDER_UID, verifiedToken(INTRUDER_EMAIL)).firestore();
+
+  // Allowed: author atomically creates item + sanitized publicPreview
+  const createBatch = writeBatch(finderDb);
+  createBatch.set(doc(finderDb, 'items/shareItem1'), {
+    title: 'Silver Power Bank',
+    type: 'found',
+    category: 'power_bank',
+    description: 'Found near Nile Main Library.',
+    location: 'Nile Main Library',
+    status: 'open',
+    holdingLocation: 'finder_holding',
+    authorId: FINDER_UID,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  createBatch.set(doc(finderDb, 'publicPreviews/shareItem1'), {
+    itemId: 'shareItem1',
+    type: 'found',
+    category: 'power_bank',
+    title: 'Silver Power Bank',
+    location: 'Nile Main Library',
+    status: 'open',
+    holdingLocation: 'finder_holding',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  await assertSucceeds(createBatch.commit());
+
+  // Allowed: unauthenticated visitor can get a single preview by exact ID
+  await assertSucceeds(getDoc(doc(unauthDb, 'publicPreviews/shareItem1')));
+
+  // Denied: unauthenticated or verified users cannot list/scrape publicPreviews
+  await assertFails(getDocs(query(collection(unauthDb, 'publicPreviews'), limit(10))));
+  await assertFails(getDocs(query(collection(finderDb, 'publicPreviews'), limit(10))));
+
+  // Denied: student_id publicPreview with non-generic title (PII leak prevention)
+  const badIdBatch = writeBatch(finderDb);
+  badIdBatch.set(doc(finderDb, 'items/shareId1'), {
+    title: 'Student ID Card',
+    type: 'found',
+    category: 'student_id',
+    description: 'Found at Main Gate.',
+    location: 'Main Campus Gate',
+    status: 'open',
+    holdingLocation: 'security_main_gate',
+    custodyStatus: 'awaiting_dropoff',
+    isSensitiveId: true,
+    authorId: FINDER_UID,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  badIdBatch.set(doc(finderDb, 'publicPreviews/shareId1'), {
+    itemId: 'shareId1',
+    type: 'found',
+    category: 'student_id',
+    title: 'ID Card for John Doe 23/0481',
+    location: 'Main Campus Gate',
+    status: 'open',
+    holdingLocation: 'security_main_gate',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  await assertFails(badIdBatch.commit());
+
+  // Denied: intruder cannot update or delete another user's publicPreview
+  await assertFails(
+    updateDoc(doc(intruderDb, 'publicPreviews/shareItem1'), {
+      title: 'Tampered Preview',
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertFails(deleteDoc(doc(intruderDb, 'publicPreviews/shareItem1')));
+});
+
+
 
 
