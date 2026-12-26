@@ -6,7 +6,10 @@
  */
 
 import React, { lazy, Suspense, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { AlertCircle, X } from 'lucide-react';
 import { NotificationToast } from '../components/NotificationToast.tsx';
+import { FeedDetailModal } from '../components/FeedDetailModal.tsx';
 import { useAppContext } from '../providers/AppContext.tsx';
 import type { CampusItem } from '../types/index.ts';
 
@@ -15,7 +18,6 @@ const ReportModal = lazy(() => import('../components/ReportModal.tsx').then((m) 
 const EditItemModal = lazy(() => import('../components/EditItemModal.tsx').then((m) => ({ default: m.EditItemModal })));
 const ClaimModal = lazy(() => import('../components/ClaimModal.tsx').then((m) => ({ default: m.ClaimModal })));
 const ClaimChatModal = lazy(() => import('../components/ClaimChatModal.tsx').then((m) => ({ default: m.ClaimChatModal })));
-const FeedDetailModal = lazy(() => import('../components/FeedDetailModal.tsx').then((m) => ({ default: m.FeedDetailModal })));
 
 export const AppModals: React.FC = () => {
   const {
@@ -40,11 +42,13 @@ export const AppModals: React.FC = () => {
     notifState,
     itemsFeed,
     claimsState,
+    handleClaimItem,
     handleChatMessageSent,
     handleSelectNotificationItem,
   } = useAppContext();
 
   const [fetchedSharedItem, setFetchedSharedItem] = useState<CampusItem | null>(null);
+  const [sharedItemMissing, setSharedItemMissing] = useState(false);
   const [sharedPhotoUrl, setSharedPhotoUrl] = useState<string | null>(null);
   const [loadingSharedPhoto, setLoadingSharedPhoto] = useState(false);
   const [sharedPhotoError, setSharedPhotoError] = useState<string | null>(null);
@@ -55,27 +59,49 @@ export const AppModals: React.FC = () => {
   const resolvedSharedItem = authSession.currentUser ? inMemorySharedItem || fetchedSharedItem : null;
 
   useEffect(() => {
-    if (!sharedItemId || !authSession.currentUser || inMemorySharedItem) {
-      if (!sharedItemId) setFetchedSharedItem(null);
+    if (!sharedItemId || !authSession.currentUser) {
+      setFetchedSharedItem(null);
+      setSharedItemMissing(false);
+      return;
+    }
+    if (inMemorySharedItem) {
+      setSharedItemMissing(false);
+      return;
+    }
+    if (authSession.isDemoMode) {
+      setFetchedSharedItem(null);
+      setSharedItemMissing(true);
       return;
     }
     let active = true;
+    setSharedItemMissing(false);
     import('../services/firestore/items.ts')
       .then(({ fetchItemById }) => fetchItemById(sharedItemId))
       .then((item) => {
-        if (active) setFetchedSharedItem(item);
+        if (!active) return;
+        setFetchedSharedItem(item);
+        setSharedItemMissing(!item);
       })
       .catch(() => {
-        if (active) setFetchedSharedItem(null);
+        if (!active) return;
+        setFetchedSharedItem(null);
+        setSharedItemMissing(true);
       });
     return () => {
       active = false;
     };
-  }, [sharedItemId, authSession.currentUser, inMemorySharedItem]);
+  }, [sharedItemId, authSession.currentUser, authSession.isDemoMode, inMemorySharedItem]);
 
   useEffect(() => {
-    if (!resolvedSharedItem || lowDataMode || resolvedSharedItem.category === 'student_id') {
+    const hasPhoto = Boolean(resolvedSharedItem?.imageUrl || resolvedSharedItem?.thumbUrl);
+    if (!resolvedSharedItem || lowDataMode || resolvedSharedItem.category === 'student_id' || !hasPhoto) {
       setSharedPhotoUrl(null);
+      setLoadingSharedPhoto(false);
+      setSharedPhotoError(null);
+      return;
+    }
+    if (authSession.isDemoMode) {
+      setSharedPhotoUrl(resolvedSharedItem.imageUrl || resolvedSharedItem.thumbUrl || null);
       setLoadingSharedPhoto(false);
       setSharedPhotoError(null);
       return;
@@ -97,22 +123,93 @@ export const AppModals: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [resolvedSharedItem, lowDataMode, itemsFeed.handleFetchFullPhoto]);
+  }, [resolvedSharedItem, lowDataMode, authSession.isDemoMode, itemsFeed.handleFetchFullPhoto]);
+
+  const sharedExistingClaim = resolvedSharedItem && authSession.currentUser
+    ? claimsState.claims.find(
+        (c) => c.itemId === resolvedSharedItem.id && c.claimantId === authSession.currentUser?.id
+      )
+    : undefined;
+  const canClaimSharedItem = Boolean(
+    resolvedSharedItem &&
+      authSession.currentUser &&
+      resolvedSharedItem.type === 'found' &&
+      (resolvedSharedItem.status === 'open' || resolvedSharedItem.status === 'claim_requested') &&
+      resolvedSharedItem.custodyStatus !== 'awaiting_dropoff' &&
+      resolvedSharedItem.authorId !== authSession.currentUser.id &&
+      !sharedExistingClaim
+  );
+  const canResubmitSharedItem = Boolean(
+    resolvedSharedItem &&
+      sharedExistingClaim &&
+      sharedExistingClaim.status === 'rejected' &&
+      !sharedExistingClaim.resubmitted &&
+      (resolvedSharedItem.status === 'open' || resolvedSharedItem.status === 'claim_requested') &&
+      resolvedSharedItem.custodyStatus !== 'awaiting_dropoff'
+  );
 
   return (
     <>
       {resolvedSharedItem && (
-        <Suspense fallback={null}>
-          <FeedDetailModal
-            detailItem={resolvedSharedItem}
-            lowDataMode={lowDataMode}
-            detailPhotoUrl={sharedPhotoUrl}
-            isLoadingDetailPhoto={loadingSharedPhoto}
-            detailPhotoError={sharedPhotoError}
-            onClose={clearSharedItemId}
-          />
-        </Suspense>
+        <FeedDetailModal
+          detailItem={resolvedSharedItem}
+          lowDataMode={lowDataMode}
+          detailPhotoUrl={sharedPhotoUrl}
+          isLoadingDetailPhoto={loadingSharedPhoto}
+          detailPhotoError={sharedPhotoError}
+          canClaim={canClaimSharedItem}
+          existingClaimStatus={sharedExistingClaim?.status || null}
+          canResubmitClaim={canResubmitSharedItem}
+          onClaimItem={(item) => {
+            clearSharedItemId();
+            handleClaimItem(item);
+          }}
+          onClose={clearSharedItemId}
+        />
       )}
+      {!resolvedSharedItem && sharedItemMissing && authSession.currentUser &&
+        createPortal(
+          <div className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4 modal-backdrop-enter">
+            <div
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="missing-shared-item-title"
+              className="w-full max-w-md bg-white dark:bg-[#1E1C18] text-[#1F1B16] dark:text-[#F5F1EA] rounded-[12px] border border-[#C4BBAF] dark:border-[#3E3931] p-5 shadow-xl space-y-4 modal-panel-enter"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                  <AlertCircle className="w-5 h-5 text-[#9B1C1C] dark:text-[#F87171] shrink-0 mt-0.5" />
+                  <div>
+                    <h2 id="missing-shared-item-title" className="font-serif font-bold text-base">
+                      Shared notice not found
+                    </h2>
+                    <p className="text-sm text-[#4A443C] dark:text-[#CEC7BB] mt-1">
+                      This campus notice is no longer available. It may have been deleted by the reporter.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={clearSharedItemId}
+                  aria-label="Dismiss missing notice alert"
+                  className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-[#5C554C] dark:text-[#A8A095] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={clearSharedItemId}
+                  className="px-4 py-2 min-h-[44px] rounded-[10px] bg-[#0F6E6E] hover:bg-[#0C5656] text-white text-sm font-semibold cursor-pointer btn-campus"
+                >
+                  Back to Campus Feed
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
       {isReportModalOpen && (
         <Suspense fallback={null}>
           <ReportModal

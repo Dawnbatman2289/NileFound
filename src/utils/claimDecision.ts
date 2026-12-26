@@ -28,6 +28,30 @@ export function computeClaimDecisionBatchPlan(
   };
 }
 
+export function computeNextPendingCountOnClaimAdd(
+  existingStatus: string | undefined,
+  existingPendingCount: unknown
+): number {
+  if (typeof existingPendingCount === 'number' && Number.isInteger(existingPendingCount) && existingPendingCount >= 0) {
+    return existingPendingCount + 1;
+  }
+  return existingStatus === 'claim_requested' ? 2 : 1;
+}
+
+export function computeItemStateOnClaimWithdraw(
+  existingPendingCount: unknown
+): { nextStatus: 'open' | 'claim_requested'; nextPendingCount: number } {
+  const current =
+    typeof existingPendingCount === 'number' && Number.isInteger(existingPendingCount) && existingPendingCount >= 0
+      ? existingPendingCount
+      : 1;
+  const nextPendingCount = Math.max(0, current - 1);
+  return {
+    nextStatus: nextPendingCount > 0 ? 'claim_requested' : 'open',
+    nextPendingCount,
+  };
+}
+
 export async function decideClaimWithFreshPending(deps: {
   claimId: string;
   itemId: string;

@@ -6,7 +6,7 @@
  */
 
 import {
-  collection, doc, getDoc, getDocs, onSnapshot, query, where, orderBy, limit, startAfter,
+  collection, doc, getDoc, getDocs, deleteDoc, onSnapshot, query, where, orderBy, limit, startAfter,
   runTransaction, serverTimestamp, QueryDocumentSnapshot, DocumentData, Unsubscribe,
 } from 'firebase/firestore';
 import { db, auth, handleFirestoreError, OperationType } from '../../lib/firebase.ts';
@@ -16,13 +16,16 @@ import { normalizeNileEmail, resolveDisplayName } from '../../utils/authValidati
 import {
   ClaimDecisionBatchPlan,
   computeClaimDecisionBatchPlan,
+  computeItemStateOnClaimWithdraw,
+  computeNextPendingCountOnClaimAdd,
   decideClaimWithFreshPending,
 } from '../../utils/claimDecision.ts';
 import { reportError } from '../../components/ErrorBoundary.tsx';
 import {
-  ITEMS, CLAIMS, CLAIMS_PAGE_SIZE, ClaimPrivateDetails, ClaimsCursor, ClaimsPage,
+  ITEMS, CLAIMS, NOTIFICATIONS, CLAIMS_PAGE_SIZE, ClaimPrivateDetails, ClaimsCursor, ClaimsPage,
   assertFirestoreReady, mapDocToClaimRecord, withOfflineRetry,
 } from './helpers.ts';
+import { syncPublicPreviewStatus } from './items.ts';
 
 export async function fetchClaimPrivateDetails(itemId: string, claimId: string): Promise<ClaimPrivateDetails> {
   try {
@@ -203,7 +206,7 @@ export async function saveClaimToFirestore(claim: ClaimRecord, _user?: User | nu
 
   try {
     assertFirestoreReady();
-    return await runTransaction(db, async (tx) => {
+    const savedClaimId = await runTransaction(db, async (tx) => {
       const itemRef = doc(db, ITEMS, claim.itemId);
       const claimRef = doc(db, CLAIMS, claimId);
       const privateClaimRef = doc(db, ITEMS, claim.itemId, 'privateClaims', claimId);
@@ -260,12 +263,19 @@ export async function saveClaimToFirestore(claim: ClaimRecord, _user?: User | nu
         submittedAnswer: claim.submittedAnswer.slice(0, 500),
         createdAt: serverTimestamp(),
       });
+      const nextPendingCount = computeNextPendingCountOnClaimAdd(
+        itemData.status,
+        itemData.pendingClaimCount
+      );
       tx.update(itemRef, {
         status: 'claim_requested',
+        pendingClaimCount: nextPendingCount,
         updatedAt: serverTimestamp(),
       });
       return claimId;
     });
+    await syncPublicPreviewStatus(claim.itemId, 'claim_requested');
+    return savedClaimId;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, CLAIMS);
   }
@@ -321,11 +331,17 @@ export async function resubmitClaimInFirestore(
         submittedAnswer: cleanAnswer,
         updatedAt: serverTimestamp(),
       });
+      const nextPendingCount = computeNextPendingCountOnClaimAdd(
+        itemData.status,
+        itemData.pendingClaimCount
+      );
       tx.update(itemRef, {
         status: 'claim_requested',
+        pendingClaimCount: nextPendingCount,
         updatedAt: serverTimestamp(),
       });
     });
+    await syncPublicPreviewStatus(itemId, 'claim_requested');
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `${CLAIMS}/${claimId}`);
   }
@@ -385,26 +401,37 @@ export async function updateClaimStatusInFirestore(
               .map((snap) => snap.id),
           ];
           const txPlan = computeClaimDecisionBatchPlan(claimId, status, confirmedPendingIds);
+          const remainingPendingAfterReject = Math.max(0, confirmedPendingIds.length - 1);
 
           tx.update(targetClaimRef, { status, updatedAt: serverTimestamp() });
           if (status === 'approved') {
-            tx.update(itemRef, { status: 'verified', updatedAt: serverTimestamp() });
+            tx.update(itemRef, { status: 'verified', pendingClaimCount: 0, updatedAt: serverTimestamp() });
             txPlan.autoRejectedIds.forEach((otherId) => {
               tx.update(doc(db, CLAIMS, otherId), { status: 'rejected', updatedAt: serverTimestamp() });
             });
-          } else if (txPlan.nextItemStatus === 'open') {
-            tx.update(itemRef, { status: 'open', updatedAt: serverTimestamp() });
+          } else {
+            tx.update(itemRef, {
+              status: txPlan.nextItemStatus,
+              pendingClaimCount: remainingPendingAfterReject,
+              updatedAt: serverTimestamp(),
+            });
           }
           return txPlan;
         });
       },
+    }).then(async (plan) => {
+      await syncPublicPreviewStatus(itemId, plan.nextItemStatus);
+      return plan;
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `${CLAIMS}/${claimId}`);
   }
 }
 
-export async function withdrawClaimInFirestore(claimId: string, itemId: string): Promise<void> {
+export async function withdrawClaimInFirestore(
+  claimId: string,
+  itemId: string
+): Promise<{ nextItemStatus: 'open' | 'claim_requested' }> {
   if (!auth.currentUser) {
     throw new Error('You must be signed in with a verified Nile account to withdraw a claim.');
   }
@@ -412,15 +439,12 @@ export async function withdrawClaimInFirestore(claimId: string, itemId: string):
 
   try {
     assertFirestoreReady();
-    const ownMsgsSnap = await getDocs(
-      query(
-        collection(db, CLAIMS, claimId, 'messages'),
-        where('senderId', '==', uid),
-        limit(50)
-      )
+    // Fetch all messages in this claim thread (claimant is now allowed to atomically clear the thread on pending withdrawal)
+    const allMsgsSnap = await getDocs(
+      query(collection(db, CLAIMS, claimId, 'messages'), limit(50))
     );
 
-    await runTransaction(db, async (tx) => {
+    const nextItemStatus = await runTransaction(db, async (tx) => {
       const itemRef = doc(db, ITEMS, itemId);
       const claimRef = doc(db, CLAIMS, claimId);
       const privateClaimRef = doc(db, ITEMS, itemId, 'privateClaims', claimId);
@@ -442,20 +466,33 @@ export async function withdrawClaimInFirestore(claimId: string, itemId: string):
         throw new Error('Only pending claims can be withdrawn.');
       }
 
-      ownMsgsSnap.docs.forEach((msgDoc) => {
+      allMsgsSnap.docs.forEach((msgDoc) => {
         tx.delete(msgDoc.ref);
       });
       if (privateClaimSnap.exists()) {
         tx.delete(privateClaimRef);
       }
       tx.delete(claimRef);
+
+      let computedStatus: 'open' | 'claim_requested' = 'open';
       if (itemSnap.exists() && itemSnap.data().status === 'claim_requested') {
+        const nextState = computeItemStateOnClaimWithdraw(itemSnap.data().pendingClaimCount);
+        computedStatus = nextState.nextStatus;
         tx.update(itemRef, {
-          status: 'open',
+          status: nextState.nextStatus,
+          pendingClaimCount: nextState.nextPendingCount,
           updatedAt: serverTimestamp(),
         });
       }
+      return computedStatus;
     });
+
+    await Promise.allSettled([
+      syncPublicPreviewStatus(itemId, nextItemStatus),
+      deleteDoc(doc(db, NOTIFICATIONS, `claim_received_${claimId}`)),
+    ]);
+
+    return { nextItemStatus };
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `${CLAIMS}/${claimId}`);
   }

@@ -35,6 +35,7 @@ export interface AppContextValue {
   prevTab: AppTab;
   setActiveTab: (tab: AppTab) => void;
   sharedItemId: string | null;
+  showLoginForSharedItem: boolean;
   clearSharedItemId: () => void;
   isOnline: boolean;
   lowDataMode: boolean;
@@ -89,9 +90,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [sharedItemId, setSharedItemId] = useState<string | null>(() =>
     typeof window !== 'undefined' ? parseItemIdFromPath(window.location.pathname) : null
   );
+  const [showLoginForSharedItem, setShowLoginForSharedItem] = useState(false);
 
   const clearSharedItemId = useCallback(() => {
     setSharedItemId(null);
+    setShowLoginForSharedItem(false);
     if (typeof window !== 'undefined' && parseItemIdFromPath(window.location.pathname)) {
       window.history.replaceState(null, '', '/');
     }
@@ -100,6 +103,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     const onPopState = () => {
       setSharedItemId(parseItemIdFromPath(window.location.pathname));
+      setShowLoginForSharedItem(false);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -320,7 +324,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const closeChatModal = useCallback(() => setActiveChatTarget(null), []);
-  const navigateToLogin = useCallback(() => setActiveTab('login'), [setActiveTab]);
+  const navigateToLogin = useCallback(() => {
+    setShowLoginForSharedItem(true);
+    setActiveTab('login');
+  }, [setActiveTab]);
   const toggleDarkMode = useCallback(() => setIsDarkMode((p) => !p), []);
   const markDraftSaved = useCallback(() => setSavedDraftCount(1), []);
   const markDraftCleared = useCallback(() => setSavedDraftCount(0), []);
@@ -359,6 +366,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       prevTab: prevTabRef.current,
       setActiveTab,
       sharedItemId,
+      showLoginForSharedItem,
       clearSharedItemId,
       isOnline,
       lowDataMode,
@@ -398,7 +406,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       navigateToLogin,
     }),
     [
-      activeTab, setActiveTab, sharedItemId, clearSharedItemId, isOnline, lowDataMode, isDarkMode, toggleDarkMode,
+      activeTab, setActiveTab, sharedItemId, showLoginForSharedItem, clearSharedItemId, isOnline, lowDataMode, isDarkMode, toggleDarkMode,
       savedDraftCount, markDraftSaved, markDraftCleared, isReportModalOpen, reportPrefill,
       openReportModal, closeReportModal, isPrivacyModalOpen, selectedItemForClaim, editingItem,
       activeChatTarget, closeChatModal, openClaimChat, unreadChatClaimIds, pendingClaimsCount,

@@ -24,12 +24,14 @@ import { CampusItem, ClaimRecord, User } from '../types/index.ts';
 import { formatRelativeTime } from '../utils/dateFormatter.ts';
 import { isClaimChatWritable } from '../utils/chat.ts';
 import { buildWhatsAppHandoverFollowUpUrl } from '../utils/shareLinks.ts';
+import { fetchItemsByIds, fetchUserAuthoredItems } from '../services/firestore/items.ts';
 import { ShareItemButtons } from './ShareItemButtons.tsx';
 
 type ActivitySection = 'reports' | 'claims' | 'chats';
 
 interface MyActivityViewProps {
   currentUser: User | null;
+  isDemoMode: boolean;
   items: CampusItem[];
   claims: ClaimRecord[];
   unreadChatClaimIds: Set<string>;
@@ -51,14 +53,29 @@ const STATUS_BADGE: Record<CampusItem['status'], string> = {
   expired: 'bg-[#FDF2F2] dark:bg-[#2B0E0E] text-[#9B1C1C] dark:text-[#F87171] border-[#F87171]/35',
 };
 
+const ITEM_STATUS_LABEL: Record<CampusItem['status'], string> = {
+  open: 'Open',
+  claim_requested: 'Claim Pending',
+  verified: 'Verified',
+  returned: 'Returned',
+  expired: 'Expired',
+};
+
 const CLAIM_BADGE: Record<ClaimRecord['status'], string> = {
   pending: 'bg-[#FEF7E9] dark:bg-[#2B210A] text-[#7A5000] dark:text-[#F9CF7C] border-[#E8A317]/35',
   approved: 'bg-[#EDF7F1] dark:bg-[#0E2417] text-[#1B5633] dark:text-[#75CE9A] border-[#2F7D4F]/35',
   rejected: 'bg-[#FDF2F2] dark:bg-[#2B0E0E] text-[#9B1C1C] dark:text-[#F87171] border-[#F87171]/35',
 };
 
+const CLAIM_STATUS_LABEL: Record<ClaimRecord['status'], string> = {
+  pending: 'Pending',
+  approved: 'Approved',
+  rejected: 'Rejected',
+};
+
 export const MyActivityView: React.FC<MyActivityViewProps> = ({
   currentUser,
+  isDemoMode,
   items,
   claims,
   unreadChatClaimIds,
@@ -78,18 +95,109 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
     | null
   >(null);
   const [isBusy, setIsBusy] = useState(false);
+  const [busyItemId, setBusyItemId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+  const [extraItems, setExtraItems] = useState<CampusItem[]>([]);
+  const [isLoadingExtra, setIsLoadingExtra] = useState(false);
+
   const confirmDialogRef = useRef<HTMLDialogElement>(null);
   const confirmTitleId = useId();
+  const fetchedClaimItemIdsRef = useRef<Set<string>>(new Set());
   const tabRefs = useRef<Record<ActivitySection, HTMLButtonElement | null>>({
     reports: null,
     claims: null,
     chats: null,
   });
 
+  const uid = currentUser?.id;
+
+  // Fetch all reports authored by this user so older reports beyond the first feed page appear here.
+  useEffect(() => {
+    fetchedClaimItemIdsRef.current.clear();
+    setExtraItems([]);
+    if (!uid || isDemoMode) {
+      setIsLoadingExtra(false);
+      return;
+    }
+
+    let cancelled = false;
+    setIsLoadingExtra(true);
+    fetchUserAuthoredItems(uid)
+      .then((authored) => {
+        if (cancelled) return;
+        setExtraItems((prev) => {
+          const map = new Map<string, CampusItem>();
+          prev.forEach((it) => map.set(it.id, it));
+          authored.forEach((it) => map.set(it.id, it));
+          return Array.from(map.values());
+        });
+      })
+      .catch(() => {
+        // Feed items still render as a fallback; errors are already logged by the service.
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingExtra(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [uid, isDemoMode]);
+
+  // Fetch items referenced by the user's claims if they have aged off the first feed page.
+  const knownItemIds = useMemo(() => {
+    const set = new Set<string>();
+    items.forEach((it) => set.add(it.id));
+    extraItems.forEach((it) => set.add(it.id));
+    return set;
+  }, [items, extraItems]);
+
+  const missingClaimItemIdsKey = useMemo(() => {
+    if (!uid || isDemoMode) return '';
+    const missing: string[] = [];
+    for (const c of claims) {
+      if (
+        (c.claimantId === uid || c.finderId === uid) &&
+        !knownItemIds.has(c.itemId) &&
+        !fetchedClaimItemIdsRef.current.has(c.itemId)
+      ) {
+        missing.push(c.itemId);
+      }
+    }
+    return Array.from(new Set(missing)).sort().join(',');
+  }, [claims, uid, isDemoMode, knownItemIds]);
+
+  useEffect(() => {
+    if (!missingClaimItemIdsKey || !uid || isDemoMode) return;
+    const ids = missingClaimItemIdsKey.split(',').filter(Boolean);
+    ids.forEach((id) => fetchedClaimItemIdsRef.current.add(id));
+
+    let cancelled = false;
+    fetchItemsByIds(ids)
+      .then((fetched) => {
+        if (cancelled || fetched.length === 0) return;
+        setExtraItems((prev) => {
+          const map = new Map<string, CampusItem>();
+          prev.forEach((it) => map.set(it.id, it));
+          fetched.forEach((it) => map.set(it.id, it));
+          return Array.from(map.values());
+        });
+      })
+      .catch(() => {
+        // Non-blocking fallback; claim cards still render with claim.itemTitle.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [missingClaimItemIdsKey, uid, isDemoMode]);
+
   useEffect(() => {
     const dialog = confirmDialogRef.current;
     if (!dialog) return;
     if (confirmAction && !dialog.open) {
+      setConfirmError(null);
       dialog.showModal();
     } else if (!confirmAction && dialog.open) {
       dialog.close();
@@ -102,16 +210,25 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
     const onClose = () => {
       dialog.returnValue = '';
       setConfirmAction(null);
+      setConfirmError(null);
     };
     dialog.addEventListener('close', onClose);
     return () => dialog.removeEventListener('close', onClose);
   }, []);
 
-  const uid = currentUser?.id;
+  // Merge live feed items with supplemental user/claimed items (live items win on ID conflict).
+  const mergedItems = useMemo(() => {
+    const map = new Map<string, CampusItem>();
+    extraItems.forEach((it) => map.set(it.id, it));
+    items.forEach((it) => map.set(it.id, it));
+    return Array.from(map.values()).sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+  }, [items, extraItems]);
 
   const myReports = useMemo(
-    () => (uid ? items.filter((it) => it.authorId === uid) : []),
-    [items, uid]
+    () => (uid ? mergedItems.filter((it) => it.authorId === uid) : []),
+    [mergedItems, uid]
   );
 
   const myOutgoingClaims = useMemo(
@@ -119,7 +236,7 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
     [claims, uid]
   );
 
-  const itemsById = useMemo(() => new Map(items.map((it) => [it.id, it])), [items]);
+  const itemsById = useMemo(() => new Map(mergedItems.map((it) => [it.id, it])), [mergedItems]);
 
   const activeChats = useMemo(() => {
     if (!uid) return [];
@@ -149,10 +266,34 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
     );
   }
 
-  const tabs: Array<{ id: ActivitySection; label: string; count: number; icon: React.ReactNode }> = [
-    { id: 'reports', label: 'My Reports', count: myReports.length, icon: <FileText className="w-4 h-4" /> },
-    { id: 'claims', label: 'My Claims', count: myOutgoingClaims.length, icon: <Hand className="w-4 h-4" /> },
-    { id: 'chats', label: 'Active Chats', count: activeChats.length, icon: <MessageSquare className="w-4 h-4" /> },
+  const tabs: Array<{
+    id: ActivitySection;
+    prefix: string;
+    shortLabel: string;
+    count: number;
+    icon: React.ReactNode;
+  }> = [
+    {
+      id: 'reports',
+      prefix: 'My ',
+      shortLabel: 'Reports',
+      count: myReports.length,
+      icon: <FileText className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />,
+    },
+    {
+      id: 'claims',
+      prefix: 'My ',
+      shortLabel: 'Claims',
+      count: myOutgoingClaims.length,
+      icon: <Hand className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />,
+    },
+    {
+      id: 'chats',
+      prefix: 'Active ',
+      shortLabel: 'Chats',
+      count: activeChats.length,
+      icon: <MessageSquare className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />,
+    },
   ];
 
   const handleTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
@@ -170,16 +311,39 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
     }
   };
 
+  const handleMarkReturned = async (itemId: string) => {
+    setActionError(null);
+    setBusyItemId(itemId);
+    try {
+      const ok = await onUpdateItemStatus(itemId, 'returned');
+      if (ok) {
+        setExtraItems((prev) => prev.map((it) => (it.id === itemId ? { ...it, status: 'returned' } : it)));
+      } else {
+        setActionError('Could not mark this item as returned. Check your connection and try again.');
+      }
+    } finally {
+      setBusyItemId(null);
+    }
+  };
+
   const handleConfirmProceed = async () => {
     if (!confirmAction) return;
     setIsBusy(true);
+    setConfirmError(null);
     try {
-      if (confirmAction.kind === 'withdraw') {
-        await onWithdrawClaim(confirmAction.claim.id, confirmAction.claim.itemId);
+      const ok =
+        confirmAction.kind === 'withdraw'
+          ? await onWithdrawClaim(confirmAction.claim.id, confirmAction.claim.itemId)
+          : await onDeleteItem(confirmAction.item.id);
+      if (ok) {
+        if (confirmAction.kind === 'delete') {
+          const deletedId = confirmAction.item.id;
+          setExtraItems((prev) => prev.filter((it) => it.id !== deletedId));
+        }
+        confirmDialogRef.current?.close();
       } else {
-        await onDeleteItem(confirmAction.item.id);
+        setConfirmError('Could not complete this action. Check your connection and try again.');
       }
-      confirmDialogRef.current?.close();
     } finally {
       setIsBusy(false);
     }
@@ -204,11 +368,20 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
         </button>
       </div>
 
-      {/* Single-row scrollable accessible tablist */}
+      {actionError && (
+        <div
+          role="alert"
+          className="p-3 rounded-[10px] bg-[#FDF2F2] dark:bg-[#2B0E0E] border border-[#F87171]/50 text-[#9B1C1C] dark:text-[#F87171] text-sm"
+        >
+          {actionError}
+        </div>
+      )}
+
+      {/* Accessible tablist sized to fit 360px screens without horizontal clipping */}
       <div
         role="tablist"
         aria-label="My Activity sections"
-        className="flex gap-2 overflow-x-auto border-b border-[#C4BBAF] dark:border-[#3E3931]"
+        className="grid grid-cols-3 sm:flex sm:gap-2 border-b border-[#C4BBAF] dark:border-[#3E3931]"
       >
         {tabs.map((tab, idx) => {
           const selected = section === tab.id;
@@ -225,15 +398,18 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
               tabIndex={selected ? 0 : -1}
               onClick={() => setSection(tab.id)}
               onKeyDown={(e) => handleTabKeyDown(e, idx)}
-              className={`relative flex-none inline-flex items-center gap-2 px-3.5 py-2.5 min-h-[44px] text-sm font-medium whitespace-nowrap cursor-pointer transition-colors ${
+              className={`relative inline-flex items-center justify-center sm:justify-start gap-1 sm:gap-2 px-1.5 sm:px-3.5 py-2.5 min-h-[44px] text-xs sm:text-sm font-medium whitespace-nowrap cursor-pointer transition-colors ${
                 selected
                   ? 'text-[#0F6E6E] dark:text-[#199595] font-semibold after:content-[""] after:absolute after:inset-x-0 after:bottom-0 after:border-b-[3px] after:border-[#0F6E6E] dark:after:border-[#199595]'
                   : 'text-[#4A443C] dark:text-[#CEC7BB] hover:text-[#1F1B16] dark:hover:text-[#F5F1EA]'
               }`}
             >
               {tab.icon}
-              <span>{tab.label}</span>
-              <span className="px-2 py-0.5 text-xs rounded-full bg-[#F5EFE4] dark:bg-[#28241F] text-[#4A443C] dark:text-[#CEC7BB]">
+              <span>
+                <span className="hidden sm:inline">{tab.prefix}</span>
+                {tab.shortLabel}
+              </span>
+              <span className="px-1.5 sm:px-2 py-0.5 text-[11px] sm:text-xs rounded-full bg-[#F5EFE4] dark:bg-[#28241F] text-[#4A443C] dark:text-[#CEC7BB]">
                 {tab.count}
               </span>
             </button>
@@ -244,7 +420,24 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
       {/* Panel 1: My Reports */}
       {section === 'reports' && (
         <div role="tabpanel" aria-labelledby="activity-tab-reports" className="space-y-3">
-          {myReports.length === 0 ? (
+          {isLoadingExtra && myReports.length === 0 ? (
+            <div role="status" aria-label="Loading your reports" className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {[0, 1].map((idx) => (
+                <div
+                  key={idx}
+                  className="p-4 rounded-[14px] border border-[#C4BBAF] dark:border-[#3E3931] bg-white dark:bg-[#1E1C18] space-y-3 animate-pulse"
+                >
+                  <div className="flex justify-between">
+                    <div className="h-5 w-16 rounded bg-[#E6DFD3] dark:bg-[#2E2A24]" />
+                    <div className="h-5 w-20 rounded-full bg-[#E6DFD3] dark:bg-[#2E2A24]" />
+                  </div>
+                  <div className="h-5 w-3/4 rounded bg-[#E6DFD3] dark:bg-[#2E2A24]" />
+                  <div className="h-4 w-full rounded bg-[#EFE9DF] dark:bg-[#28241F]" />
+                  <div className="h-10 w-full rounded-[10px] bg-[#EFE9DF] dark:bg-[#28241F]" />
+                </div>
+              ))}
+            </div>
+          ) : myReports.length === 0 ? (
             <div className="p-8 text-center rounded-[14px] border border-dashed border-[#C4BBAF] dark:border-[#3E3931] bg-white/70 dark:bg-[#1E1C18]/70 space-y-2">
               <p className="font-medium text-sm">You haven&apos;t posted any lost or found reports yet.</p>
               <p className="text-xs text-[#5C554C] dark:text-[#A8A095]">
@@ -260,6 +453,7 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
                 const canMarkReturned =
                   (item.type === 'lost' && item.status !== 'returned') ||
                   (item.type === 'found' && item.holdingLocation === 'finder_holding' && item.status === 'verified');
+                const isUpdatingThis = busyItemId === item.id;
 
                 return (
                   <article
@@ -272,7 +466,7 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
                           {item.type === 'lost' ? 'Lost' : 'Found'}
                         </span>
                         <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${STATUS_BADGE[item.status]}`}>
-                          {item.status.replace('_', ' ')}
+                          {ITEM_STATUS_LABEL[item.status]}
                         </span>
                       </div>
 
@@ -311,32 +505,33 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onEditItem(item)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[40px] rounded-[10px] border border-[#857C70] dark:border-[#787065] bg-[#FAF6EF] dark:bg-[#28241F] text-xs font-semibold cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-[10px] border border-[#857C70] dark:border-[#787065] bg-[#FAF6EF] dark:bg-[#28241F] text-xs font-semibold cursor-pointer"
                         >
                           <Pencil className="w-3.5 h-3.5" />
                           <span>Edit</span>
                         </button>
                       ) : (
                         <span className="text-xs text-[#5C554C] dark:text-[#A8A095]">
-                          Editing locked ({item.status.replace('_', ' ')})
+                          Editing locked ({ITEM_STATUS_LABEL[item.status]})
                         </span>
                       )}
 
                       {canMarkReturned && (
                         <button
                           type="button"
-                          onClick={() => void onUpdateItemStatus(item.id, 'returned')}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[40px] rounded-[10px] bg-[#2F7D4F] hover:bg-[#256540] text-white text-xs font-semibold cursor-pointer"
+                          disabled={isUpdatingThis}
+                          onClick={() => void handleMarkReturned(item.id)}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-[10px] bg-[#2F7D4F] hover:bg-[#256540] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Mark Returned</span>
+                          <span>{isUpdatingThis ? 'Saving...' : 'Mark Returned'}</span>
                         </button>
                       )}
 
                       <button
                         type="button"
                         onClick={() => setConfirmAction({ kind: 'delete', item })}
-                        className="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[40px] rounded-[10px] border border-[#F87171]/40 text-[#9B1C1C] dark:text-[#F87171] hover:bg-[#FDF2F2] dark:hover:bg-[#2B0E0E] text-xs font-semibold cursor-pointer"
+                        className="ml-auto inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-[10px] border border-[#F87171]/40 text-[#9B1C1C] dark:text-[#F87171] hover:bg-[#FDF2F2] dark:hover:bg-[#2B0E0E] text-xs font-semibold cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         <span>Delete</span>
@@ -379,7 +574,7 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
                           {claim.itemTitle}
                         </h3>
                         <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${CLAIM_BADGE[claim.status]}`}>
-                          {claim.status}
+                          {CLAIM_STATUS_LABEL[claim.status]}
                         </span>
                       </div>
 
@@ -402,7 +597,7 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onOpenClaimChat(claim, item)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[40px] rounded-[10px] bg-[#0F6E6E] hover:bg-[#0C5656] text-white text-xs font-semibold cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-[10px] bg-[#0F6E6E] hover:bg-[#0C5656] text-white text-xs font-semibold cursor-pointer"
                         >
                           <MessageSquare className="w-3.5 h-3.5" />
                           <span>Handover Chat</span>
@@ -415,7 +610,7 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
                           href={buildWhatsAppHandoverFollowUpUrl(claim.itemTitle, claim.itemId)}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[40px] rounded-[10px] bg-[#25D366]/15 hover:bg-[#25D366]/25 text-[#1B5633] dark:text-[#75CE9A] border border-[#2F7D4F]/30 text-xs font-semibold"
+                          className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-[10px] bg-[#25D366]/15 hover:bg-[#25D366]/25 text-[#1B5633] dark:text-[#75CE9A] border border-[#2F7D4F]/30 text-xs font-semibold"
                         >
                           <Share2 className="w-3.5 h-3.5" />
                           <span>WhatsApp Follow-Up</span>
@@ -426,7 +621,7 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onClaimItem(item)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[40px] rounded-[10px] border border-[#0F6E6E]/40 text-[#0F6E6E] dark:text-[#199595] text-xs font-semibold cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-[10px] border border-[#0F6E6E]/40 text-[#0F6E6E] dark:text-[#199595] text-xs font-semibold cursor-pointer"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
                           <span>Resubmit Answer</span>
@@ -437,7 +632,7 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
                         <button
                           type="button"
                           onClick={() => setConfirmAction({ kind: 'withdraw', claim })}
-                          className="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[40px] rounded-[10px] border border-[#F87171]/40 text-[#9B1C1C] dark:text-[#F87171] hover:bg-[#FDF2F2] dark:hover:bg-[#2B0E0E] text-xs font-semibold cursor-pointer"
+                          className="ml-auto inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-[10px] border border-[#F87171]/40 text-[#9B1C1C] dark:text-[#F87171] hover:bg-[#FDF2F2] dark:hover:bg-[#2B0E0E] text-xs font-semibold cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           <span>Withdraw Claim</span>
@@ -477,7 +672,7 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
                       <div className="flex items-center gap-2">
                         <h3 className="font-serif font-bold text-base truncate">{claim.itemTitle}</h3>
                         <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${CLAIM_BADGE[claim.status]}`}>
-                          {claim.status}
+                          {CLAIM_STATUS_LABEL[claim.status]}
                         </span>
                       </div>
                       <p className="text-xs text-[#5C554C] dark:text-[#A8A095]">{roleLabel}</p>
@@ -507,14 +702,22 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
       >
         {confirmAction && (
           <div className="space-y-4">
-            <h1 id={confirmTitleId} className="font-serif font-bold text-lg">
+            <h2 id={confirmTitleId} className="font-serif font-bold text-lg">
               {confirmAction.kind === 'withdraw' ? 'Withdraw this pending claim?' : 'Delete this item report?'}
-            </h1>
+            </h2>
             <p className="text-sm text-[#4A443C] dark:text-[#CEC7BB]">
               {confirmAction.kind === 'withdraw'
                 ? `Your pending claim on "${confirmAction.claim.itemTitle}" and its private verification answer will be removed. You can file a new claim later if needed.`
                 : `This permanently removes "${confirmAction.item.title}" and any associated claim records from NileFound.`}
             </p>
+            {confirmError && (
+              <div
+                role="alert"
+                className="p-3 rounded-[10px] bg-[#FDF2F2] dark:bg-[#2B0E0E] border border-[#F87171]/50 text-[#9B1C1C] dark:text-[#F87171] text-xs"
+              >
+                {confirmError}
+              </div>
+            )}
             <div className="flex items-center justify-end gap-2.5 pt-2">
               <button
                 type="button"
@@ -532,7 +735,7 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
                 className="px-4 py-2 min-h-[44px] rounded-[10px] bg-[#9B1C1C] hover:bg-[#7F1D1D] disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
               >
                 {isBusy
-                  ? 'Working…'
+                  ? 'Working...'
                   : confirmAction.kind === 'withdraw'
                     ? 'Withdraw Claim'
                     : 'Delete Report'}

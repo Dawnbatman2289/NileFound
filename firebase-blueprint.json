@@ -20,10 +20,28 @@
         "thumbUrl": { "type": "string", "maxLength": 4200 },
         "imageUrl": { "type": "string", "maxLength": 2048 },
         "isSensitiveId": { "type": "boolean" },
+        "pendingClaimCount": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["title", "type", "category", "description", "location", "status", "holdingLocation", "authorId", "createdAt", "updatedAt"]
+    },
+    "PublicItemPreview": {
+      "title": "PublicItemPreview",
+      "description": "Sanitized, PII-free, get-only preview for signed-out visitors opening /item/:id share links.",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["lost", "found"] },
+        "category": { "type": "string", "enum": ["student_id", "phone_tech", "power_bank", "calculator", "flash_drive", "keys", "bag_backpack", "lab_coat_clothing", "books_notes", "other"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "location": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "status": { "type": "string", "enum": ["open", "claim_requested", "verified", "returned", "expired"] },
+        "holdingLocation": { "type": "string", "enum": ["finder_holding", "security_main_gate", "student_affairs_office", "faculty_officer", "library_desk"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["itemId", "type", "category", "title", "location", "status", "holdingLocation", "createdAt", "updatedAt"]
     },
     "ItemPrivateDetails": {
       "title": "ItemPrivateDetails",
@@ -197,6 +215,10 @@
     "/items/{itemId}/media/{mediaId}": {
       "schema": "ItemMedia",
       "description": "Legacy full-resolution item photo subcollection (never populated for student_id items)."
+    },
+    "/publicPreviews/{itemId}": {
+      "schema": "PublicItemPreview",
+      "description": "Sanitized, get-only public preview records for shared /item/:id links."
     },
     "/claims/{claimId}": {
       "schema": "Claim",

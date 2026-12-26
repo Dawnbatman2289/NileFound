@@ -20,6 +20,22 @@ const HOLDING_LABELS: Record<PublicItemPreview['holdingLocation'], string> = {
   library_desk: 'Nile Main Library Desk',
 };
 
+const PREVIEW_STATUS_LABEL: Record<PublicItemPreview['status'], string> = {
+  open: 'Open',
+  claim_requested: 'Claim Pending',
+  verified: 'Verified',
+  returned: 'Returned',
+  expired: 'Expired',
+};
+
+const PREVIEW_STATUS_BADGE: Record<PublicItemPreview['status'], string> = {
+  open: 'bg-[#EDF7F1] dark:bg-[#0E2417] text-[#1B5633] dark:text-[#75CE9A] border-[#2F7D4F]/30',
+  claim_requested: 'bg-[#FEF7E9] dark:bg-[#2B210A] text-[#7A5000] dark:text-[#F9CF7C] border-[#E8A317]/35',
+  verified: 'bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[#0F6E6E] dark:text-[#199595] border-[#0F6E6E]/30',
+  returned: 'bg-[#F5EFE4] dark:bg-[#28241F] text-[#4A443C] dark:text-[#CEC7BB] border-[#857C70]/40',
+  expired: 'bg-[#FDF2F2] dark:bg-[#2B0E0E] text-[#9B1C1C] dark:text-[#F87171] border-[#F87171]/35',
+};
+
 interface PublicItemPreviewCardProps {
   itemId: string;
   onSignInToView: () => void;
@@ -53,22 +69,37 @@ export const PublicItemPreviewCard: React.FC<PublicItemPreviewCardProps> = ({
     };
   }, [itemId]);
 
+  const isClosed = preview?.status === 'returned' || preview?.status === 'expired';
+
   return (
     <section
       aria-label="Shared campus item preview"
       className="max-w-xl mx-auto my-8 p-6 rounded-[16px] border border-[#C4BBAF] dark:border-[#3E3931] bg-white dark:bg-[#1E1C18] shadow-sm space-y-5"
     >
       {loading ? (
-        <div role="status" className="py-10 flex flex-col items-center gap-3 text-center">
-          <div className="w-7 h-7 rounded-full border-2 border-[#C4BBAF] dark:border-[#3E3931] border-t-[#0F6E6E] animate-spin" />
-          <p className="text-sm text-[#5C554C] dark:text-[#A8A095]">Loading shared notice preview…</p>
+        <div role="status" aria-live="polite" className="space-y-4">
+          <span className="sr-only">Loading shared notice preview</span>
+          <div className="flex items-center justify-between gap-2">
+            <div className="h-6 w-24 rounded-[8px] bg-[#E6DFD3] dark:bg-[#2E2A24] animate-pulse" />
+            <div className="h-6 w-28 rounded-full bg-[#E6DFD3] dark:bg-[#2E2A24] animate-pulse" />
+          </div>
+          <div className="space-y-2.5">
+            <div className="h-7 w-3/4 rounded-[8px] bg-[#E6DFD3] dark:bg-[#2E2A24] animate-pulse" />
+            <div className="h-4 w-2/3 rounded-[8px] bg-[#F0EAE0] dark:bg-[#28241F] animate-pulse" />
+          </div>
+          <div className="h-16 w-full rounded-[12px] bg-[#F5EFE4] dark:bg-[#141311] animate-pulse" />
         </div>
       ) : preview ? (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className={preview.type === 'lost' ? 'stamp-lost' : 'stamp-found'}>
-              {preview.type === 'lost' ? 'Lost Item' : 'Found Item'}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={preview.type === 'lost' ? 'stamp-lost' : 'stamp-found'}>
+                {preview.type === 'lost' ? 'Lost Item' : 'Found Item'}
+              </span>
+              <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${PREVIEW_STATUS_BADGE[preview.status]}`}>
+                {PREVIEW_STATUS_LABEL[preview.status]}
+              </span>
+            </div>
             <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full border border-[#C4BBAF] dark:border-[#3E3931] bg-[#FAF6EF] dark:bg-[#28241F] text-[#4A443C] dark:text-[#CEC7BB]">
               {CATEGORY_LABEL_MAP.get(preview.category) || 'Campus Item'}
             </span>
@@ -94,6 +125,17 @@ export const PublicItemPreviewCard: React.FC<PublicItemPreviewCardProps> = ({
               </p>
             )}
           </div>
+
+          {isClosed && (
+            <div
+              role="status"
+              className="p-3.5 rounded-[12px] bg-[#FEF7E9] dark:bg-[#2B210A] border border-[#E8A317]/40 text-xs text-[#7A5000] dark:text-[#F9CF7C]"
+            >
+              {preview.status === 'returned'
+                ? 'This item has already been returned to its owner and is closed for claims.'
+                : 'This campus notice has expired and is no longer active.'}
+            </div>
+          )}
 
           <div className="p-3.5 rounded-[12px] bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931] flex items-start gap-2.5 text-xs text-[#4A443C] dark:text-[#CEC7BB]">
             <Lock className="w-4 h-4 text-[#0F6E6E] dark:text-[#199595] shrink-0 mt-0.5" />
@@ -129,7 +171,7 @@ export const PublicItemPreviewCard: React.FC<PublicItemPreviewCardProps> = ({
           onClick={onSignInToView}
           className="inline-flex items-center gap-1.5 px-5 py-2 min-h-[44px] rounded-[10px] bg-[#0F6E6E] hover:bg-[#0C5656] text-white text-sm font-semibold cursor-pointer btn-campus"
         >
-          <span>Sign in to view full item</span>
+          <span>{isClosed ? 'Sign in to view notice' : 'Sign in to view full item'}</span>
           <ArrowRight className="w-4 h-4" />
         </button>
       </div>

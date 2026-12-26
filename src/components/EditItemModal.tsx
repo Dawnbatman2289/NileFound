@@ -18,6 +18,12 @@ interface EditItemModalProps {
   onSave: (itemId: string, updates: EditableItemDetails) => Promise<void>;
 }
 
+function toDateInputValue(raw?: string): string {
+  if (!raw) return '';
+  const match = raw.trim().match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : '';
+}
+
 export const EditItemModal: React.FC<EditItemModalProps> = ({ item, onClose, onSave }) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -30,7 +36,7 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({ item, onClose, onS
   );
   const [customLocation, setCustomLocation] = useState(item && !isKnownLocation ? item.location : '');
   const [locationDetails, setLocationDetails] = useState(item?.locationDetails || '');
-  const [dateLostOrFound, setDateLostOrFound] = useState(item?.dateLostOrFound || '');
+  const [dateLostOrFound, setDateLostOrFound] = useState(() => toDateInputValue(item?.dateLostOrFound));
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,7 +48,7 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({ item, onClose, onS
     setSelectedLocation(known ? item.location : OTHER_LOCATION_VALUE);
     setCustomLocation(known ? '' : item.location);
     setLocationDetails(item.locationDetails || '');
-    setDateLostOrFound(item.dateLostOrFound || '');
+    setDateLostOrFound(toDateInputValue(item.dateLostOrFound));
     setError(null);
   }, [item]);
 
@@ -70,7 +76,7 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({ item, onClose, onS
   if (!item) return null;
 
   const resolvedLocation = selectedLocation === OTHER_LOCATION_VALUE ? customLocation.trim() : selectedLocation;
-  const piiMatch = detectPii(`${title} ${description} ${locationDetails}`);
+  const piiMatch = detectPii(`${title} ${description} ${resolvedLocation} ${locationDetails}`);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -112,9 +118,9 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({ item, onClose, onS
     >
       <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-5 py-4 bg-[#FAF6EF] dark:bg-[#1E1C18] border-b border-[#C4BBAF] dark:border-[#3E3931]">
         <div>
-          <h1 id={titleId} className="font-serif font-bold text-lg text-[#1F1B16] dark:text-[#F5F1EA]">
+          <h2 id={titleId} className="font-serif font-bold text-lg text-[#1F1B16] dark:text-[#F5F1EA]">
             Edit Item Report
-          </h1>
+          </h2>
           <p className="text-xs text-[#5C554C] dark:text-[#A8A095] mt-0.5">
             Type, category, and custody location stay locked. Edits close once a claim is filed.
           </p>

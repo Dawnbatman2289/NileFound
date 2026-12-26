@@ -101,6 +101,7 @@ export const AppRoutes: React.FC = () => {
     prevTab,
     setActiveTab,
     sharedItemId,
+    showLoginForSharedItem,
     clearSharedItemId,
     lowDataMode,
     unreadChatClaimIds,
@@ -152,7 +153,7 @@ export const AppRoutes: React.FC = () => {
             <div className="w-8 h-8 rounded-full border-2 border-[#C4BBAF] dark:border-[#3E3931] border-t-[#0F6E6E] dark:border-t-[#199595] animate-spin" />
             <p className="text-sm text-[#4A443C] dark:text-[#CEC7BB]">Checking campus sign-in…</p>
           </div>
-        ) : sharedItemId && !authSession.currentUser && activeTab !== 'login' ? (
+        ) : sharedItemId && !authSession.currentUser && !showLoginForSharedItem ? (
           <Suspense fallback={<div className="p-6 text-sm text-[#4A443C] dark:text-[#CEC7BB]">Loading shared notice…</div>}>
             <PublicItemPreviewCard
               itemId={sharedItemId}
@@ -194,6 +195,7 @@ export const AppRoutes: React.FC = () => {
               <Suspense fallback={<div className="p-6 text-sm text-[#4A443C] dark:text-[#CEC7BB]">Loading your activity…</div>}>
                 <MyActivityView
                   currentUser={authSession.currentUser}
+                  isDemoMode={authSession.isDemoMode}
                   items={itemsFeed.mergedItems}
                   claims={claimsState.claims}
                   unreadChatClaimIds={unreadChatClaimIds}
