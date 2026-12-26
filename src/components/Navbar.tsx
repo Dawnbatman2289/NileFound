@@ -8,12 +8,12 @@
 
 import React, { useState, useRef, useCallback } from 'react';
 import {
-  WifiOff, Zap, Search, Plus, KeyRound, User as UserIcon, Bell, Sun, Moon, LogOut,
+  WifiOff, Zap, Search, Plus, KeyRound, User as UserIcon, Bell, Sun, Moon, LogOut, ClipboardList,
 } from 'lucide-react';
 import { User, CampusNotification } from '../types/index.ts';
 import { NotificationDropdown } from './NotificationDropdown.tsx';
 
-export type AppTab = 'feed' | 'admin' | 'login';
+export type AppTab = 'feed' | 'activity' | 'admin' | 'login';
 
 interface NavbarProps {
   activeTab: AppTab;
@@ -259,6 +259,22 @@ export const Navbar: React.FC<NavbarProps> = ({
           <Search className="w-4 h-4" />
           <span>Campus Feed</span>
         </button>
+
+        {currentUser && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('activity')}
+            aria-current={activeTab === 'activity' ? 'page' : undefined}
+            className={`flex items-center gap-1.5 py-2.5 border-b-2 font-medium whitespace-nowrap transition-colors min-h-[44px] cursor-pointer ${
+              activeTab === 'activity'
+                ? 'border-[#0F6E6E] dark:border-[#199595] text-[#0F6E6E] dark:text-[#199595] font-bold'
+                : 'border-transparent text-[#4A443C] dark:text-[#CEC7BB] hover:text-[#1F1B16] dark:hover:text-[#F5F1EA]'
+            }`}
+          >
+            <ClipboardList className="w-4 h-4" />
+            <span>My Activity</span>
+          </button>
+        )}
 
         {canAccessAdmin && (
           <button

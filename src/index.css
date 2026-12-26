@@ -101,6 +101,17 @@
     font-family: var(--font-heading);
     letter-spacing: -0.015em;
   }
+
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+
+  dialog::backdrop {
+    background-color: rgb(20 19 17 / 0.55);
+    backdrop-filter: blur(2px);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
 }
 
 /* Stamp label for Lost notice (-2deg tilt) */

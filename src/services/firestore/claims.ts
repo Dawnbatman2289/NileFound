@@ -403,3 +403,61 @@ export async function updateClaimStatusInFirestore(
     handleFirestoreError(error, OperationType.UPDATE, `${CLAIMS}/${claimId}`);
   }
 }
+
+export async function withdrawClaimInFirestore(claimId: string, itemId: string): Promise<void> {
+  if (!auth.currentUser) {
+    throw new Error('You must be signed in with a verified Nile account to withdraw a claim.');
+  }
+  const uid = auth.currentUser.uid;
+
+  try {
+    assertFirestoreReady();
+    const ownMsgsSnap = await getDocs(
+      query(
+        collection(db, CLAIMS, claimId, 'messages'),
+        where('senderId', '==', uid),
+        limit(50)
+      )
+    );
+
+    await runTransaction(db, async (tx) => {
+      const itemRef = doc(db, ITEMS, itemId);
+      const claimRef = doc(db, CLAIMS, claimId);
+      const privateClaimRef = doc(db, ITEMS, itemId, 'privateClaims', claimId);
+
+      const [itemSnap, claimSnap, privateClaimSnap] = await Promise.all([
+        tx.get(itemRef),
+        tx.get(claimRef),
+        tx.get(privateClaimRef),
+      ]);
+
+      if (!claimSnap.exists()) {
+        throw new Error('This claim no longer exists.');
+      }
+      const claimData = claimSnap.data();
+      if (claimData.claimantId !== uid) {
+        throw new Error('You can only withdraw your own claim.');
+      }
+      if (claimData.status !== 'pending') {
+        throw new Error('Only pending claims can be withdrawn.');
+      }
+
+      ownMsgsSnap.docs.forEach((msgDoc) => {
+        tx.delete(msgDoc.ref);
+      });
+      if (privateClaimSnap.exists()) {
+        tx.delete(privateClaimRef);
+      }
+      tx.delete(claimRef);
+      if (itemSnap.exists() && itemSnap.data().status === 'claim_requested') {
+        tx.update(itemRef, {
+          status: 'open',
+          updatedAt: serverTimestamp(),
+        });
+      }
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `${CLAIMS}/${claimId}`);
+  }
+}
+

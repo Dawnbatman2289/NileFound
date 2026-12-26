@@ -392,6 +392,38 @@ export function useItemsFeed({
     }
   }, [state.items, state.olderItems, isDemoMode, setItems, setOlderItems]);
 
+  const handleEditItem = useCallback(
+    async (
+      itemId: string,
+      updates: {
+        title: string;
+        description: string;
+        location: string;
+        locationDetails?: string;
+        dateLostOrFound?: string;
+      }
+    ): Promise<void> => {
+      const target = mergedItemsRef.current.find((i) => i.id === itemId);
+      if (target && target.status !== 'open') {
+        throw new Error('Items can only be edited while they are open with no active claims.');
+      }
+      if (isDemoMode) {
+        patchFeedItem(itemId, {
+          title: updates.title.trim().slice(0, 100),
+          description: updates.description.trim().slice(0, 1000),
+          location: updates.location.trim().slice(0, 100),
+          locationDetails: updates.locationDetails?.trim().slice(0, 160) || undefined,
+          ...(updates.dateLostOrFound ? { dateLostOrFound: updates.dateLostOrFound.trim().slice(0, 40) } : {}),
+        });
+        return;
+      }
+      const { updateItemDetailsInFirestore } = await import('../services/firestore/items.ts');
+      const saved = await updateItemDetailsInFirestore(itemId, updates);
+      patchFeedItem(itemId, saved);
+    },
+    [isDemoMode, patchFeedItem]
+  );
+
   const clearItems = useCallback(() => dispatch({ type: 'CLEAR_ITEMS' }), []);
   const retryLoadItems = useCallback(() => dispatch({ type: 'RETRY_ITEMS' }), []);
 
@@ -409,6 +441,7 @@ export function useItemsFeed({
       handleLoadAllItems,
       handleFetchFullPhoto,
       handleAddItem,
+      handleEditItem,
       handleUpdateItemStatus,
       handleConfirmCustody,
       handleDeleteItem,
@@ -428,6 +461,7 @@ export function useItemsFeed({
       handleLoadAllItems,
       handleFetchFullPhoto,
       handleAddItem,
+      handleEditItem,
       handleUpdateItemStatus,
       handleConfirmCustody,
       handleDeleteItem,

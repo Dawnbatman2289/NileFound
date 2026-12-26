@@ -11,6 +11,7 @@ import { useAppContext } from '../providers/AppContext.tsx';
 
 const PrivacyModal = lazy(() => import('../components/PrivacyModal.tsx').then((m) => ({ default: m.PrivacyModal })));
 const ReportModal = lazy(() => import('../components/ReportModal.tsx').then((m) => ({ default: m.ReportModal })));
+const EditItemModal = lazy(() => import('../components/EditItemModal.tsx').then((m) => ({ default: m.EditItemModal })));
 const ClaimModal = lazy(() => import('../components/ClaimModal.tsx').then((m) => ({ default: m.ClaimModal })));
 const ClaimChatModal = lazy(() => import('../components/ClaimChatModal.tsx').then((m) => ({ default: m.ClaimChatModal })));
 
@@ -26,6 +27,8 @@ export const AppModals: React.FC = () => {
     setIsPrivacyModalOpen,
     selectedItemForClaim,
     setSelectedItemForClaim,
+    editingItem,
+    setEditingItem,
     activeChatTarget,
     closeChatModal,
     authSession,
@@ -52,6 +55,16 @@ export const AppModals: React.FC = () => {
               closeReportModal();
               setActiveTab('login');
             }}
+          />
+        </Suspense>
+      )}
+
+      {editingItem && (
+        <Suspense fallback={null}>
+          <EditItemModal
+            item={editingItem}
+            onClose={() => setEditingItem(null)}
+            onSave={itemsFeed.handleEditItem}
           />
         </Suspense>
       )}

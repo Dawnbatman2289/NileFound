@@ -11,6 +11,7 @@ import { getAppTabTransitionClass } from '../utils/chat.ts';
 import { useAppContext } from '../providers/AppContext.tsx';
 
 const AdminPanel = lazy(() => import('../components/AdminPanel.tsx').then((m) => ({ default: m.AdminPanel })));
+const MyActivityView = lazy(() => import('../components/MyActivityView.tsx').then((m) => ({ default: m.MyActivityView })));
 const LoginPage = lazy(() => import('../components/LoginPage.tsx').then((m) => ({ default: m.LoginPage })));
 
 export const AppStatusBanners: React.FC = () => {
@@ -106,6 +107,8 @@ export const AppRoutes: React.FC = () => {
     openReportModal,
     isReportModalOpen,
     selectedItemForClaim,
+    editingItem,
+    setEditingItem,
     activeChatTarget,
     isPrivacyModalOpen,
     handleClaimItem,
@@ -117,7 +120,7 @@ export const AppRoutes: React.FC = () => {
   } = useAppContext();
 
   const hasOpenModal = Boolean(
-    isReportModalOpen || selectedItemForClaim || activeChatTarget || isPrivacyModalOpen
+    isReportModalOpen || selectedItemForClaim || editingItem || activeChatTarget || isPrivacyModalOpen
   );
 
   const handleOpenDefaultReport = useCallback(() => openReportModal(null), [openReportModal]);
@@ -174,6 +177,25 @@ export const AppRoutes: React.FC = () => {
                 hasMoreItems={itemsFeed.hasMoreItems}
                 isLoadingMoreItems={itemsFeed.isLoadingMoreItems}
               />
+            )}
+
+            {activeTab === 'activity' && (
+              <Suspense fallback={<div className="p-6 text-sm text-[#4A443C] dark:text-[#CEC7BB]">Loading your activity…</div>}>
+                <MyActivityView
+                  currentUser={authSession.currentUser}
+                  items={itemsFeed.mergedItems}
+                  claims={claimsState.claims}
+                  unreadChatClaimIds={unreadChatClaimIds}
+                  onNavigateToLogin={navigateToLogin}
+                  onOpenReportModal={handleOpenDefaultReport}
+                  onEditItem={(item) => setEditingItem(item)}
+                  onUpdateItemStatus={itemsFeed.handleUpdateItemStatus}
+                  onDeleteItem={itemsFeed.handleDeleteItem}
+                  onWithdrawClaim={claimsState.handleWithdrawClaim}
+                  onClaimItem={handleClaimItem}
+                  onOpenClaimChat={openClaimChat}
+                />
+              </Suspense>
             )}
 
             {activeTab === 'admin' && (

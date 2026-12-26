@@ -272,6 +272,16 @@ service cloud.firestore {
             )
           )
           || (
+            isOwner(existing().authorId)
+            && existing().status == 'open'
+            && incoming().status == existing().status
+            && incoming().type == existing().type
+            && incoming().category == existing().category
+            && incoming().holdingLocation == existing().holdingLocation
+            && (!('custodyStatus' in existing()) ? !('custodyStatus' in incoming()) : ('custodyStatus' in incoming() && incoming().custodyStatus == existing().custodyStatus))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'location', 'locationDetails', 'dateLostOrFound', 'updatedAt'])
+          )
+          || (
             existing().status in ['open', 'claim_requested']
             && existing().type == 'found'
             && existing().authorId != request.auth.uid
@@ -281,6 +291,16 @@ service cloud.firestore {
             && existsAfter(/databases/$(database)/documents/claims/$(itemId + '_' + request.auth.uid))
             && getAfter(/databases/$(database)/documents/claims/$(itemId + '_' + request.auth.uid)).data.status == 'pending'
             && getAfter(/databases/$(database)/documents/claims/$(itemId + '_' + request.auth.uid)).data.updatedAt == request.time
+          )
+          || (
+            existing().status == 'claim_requested'
+            && existing().type == 'found'
+            && existing().authorId != request.auth.uid
+            && incoming().status == 'open'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && exists(/databases/$(database)/documents/claims/$(itemId + '_' + request.auth.uid))
+            && get(/databases/$(database)/documents/claims/$(itemId + '_' + request.auth.uid)).data.status == 'pending'
+            && !existsAfter(/databases/$(database)/documents/claims/$(itemId + '_' + request.auth.uid))
           )
         );
       allow delete: if isValidId(itemId) && (
@@ -404,6 +424,13 @@ service cloud.firestore {
         allow delete: if isValidId(claimId) && (
           isAdmin()
           || (isVerifiedUser() && get(/databases/$(database)/documents/items/$(itemId)).data.authorId == request.auth.uid)
+          || (
+            isVerifiedUser()
+            && resource.data.claimantId == request.auth.uid
+            && exists(/databases/$(database)/documents/claims/$(claimId))
+            && get(/databases/$(database)/documents/claims/$(claimId)).data.status == 'pending'
+            && !existsAfter(/databases/$(database)/documents/claims/$(claimId))
+          )
         );
       }
 
@@ -507,8 +534,14 @@ service cloud.firestore {
           )
         );
       allow delete: if isValidId(claimId) && (
-        isAdmin() ||
-        (isVerifiedUser() && resource.data.finderId == request.auth.uid)
+        isAdmin()
+        || (isVerifiedUser() && resource.data.finderId == request.auth.uid)
+        || (
+          isVerifiedUser()
+          && resource.data.claimantId == request.auth.uid
+          && resource.data.status == 'pending'
+          && !existsAfter(/databases/$(database)/documents/items/$(resource.data.itemId)/privateClaims/$(claimId))
+        )
       );
 
       // Private handover chat messages scoped to the claim's claimant, finder, and authorized staff/admins
