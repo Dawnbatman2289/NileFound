@@ -10,9 +10,12 @@ import { app } from '../../lib/firebaseAuth.ts';
 
 export interface UploadedItemPhotos {
   imageUrl?: string;
+  imageUrls?: string[];
   thumbUrl?: string;
   uploadedPaths: string[];
 }
+
+const PHOTO_SLOT_NAMES = ['photo.jpg', 'photo_1.jpg', 'photo_2.jpg'] as const;
 
 function isObjectNotFoundError(error: unknown): boolean {
   const code =
@@ -48,10 +51,12 @@ export async function uploadItemPhotosToStorage(params: {
   itemId: string;
   authorId: string;
   photoFile?: File;
+  photoFiles?: File[];
   thumbFile?: File;
 }): Promise<UploadedItemPhotos> {
-  const { itemId, authorId, photoFile, thumbFile } = params;
-  if (!photoFile && !thumbFile) {
+  const { itemId, authorId, photoFile, photoFiles, thumbFile } = params;
+  const filesToUpload = (photoFiles && photoFiles.length > 0 ? photoFiles : photoFile ? [photoFile] : []).slice(0, 3);
+  if (filesToUpload.length === 0 && !thumbFile) {
     return { uploadedPaths: [] };
   }
 
@@ -64,16 +69,19 @@ export async function uploadItemPhotosToStorage(params: {
   const uploadedPaths: string[] = [];
 
   try {
-    let imageUrl: string | undefined;
+    const imageUrls: string[] = [];
     let thumbUrl: string | undefined;
 
-    if (photoFile) {
-      const photoPath = `items/${authorId}/${itemId}/photo.jpg`;
+    for (let i = 0; i < filesToUpload.length; i += 1) {
+      const slotName = PHOTO_SLOT_NAMES[i];
+      const photoPath = `items/${authorId}/${itemId}/${slotName}`;
       const photoRef = ref(storage, photoPath);
-      await uploadBytes(photoRef, photoFile, metadata);
+      await uploadBytes(photoRef, filesToUpload[i], metadata);
       uploadedPaths.push(photoPath);
-      imageUrl = await getDownloadURL(photoRef);
+      imageUrls.push(await getDownloadURL(photoRef));
     }
+
+    const imageUrl = imageUrls[0];
 
     if (thumbFile) {
       const thumbPath = `items/${authorId}/${itemId}/thumb.jpg`;
@@ -85,7 +93,12 @@ export async function uploadItemPhotosToStorage(params: {
       thumbUrl = imageUrl;
     }
 
-    return { imageUrl, thumbUrl, uploadedPaths };
+    return {
+      imageUrl,
+      imageUrls: imageUrls.length > 0 ? imageUrls : undefined,
+      thumbUrl,
+      uploadedPaths,
+    };
   } catch (error) {
     if (uploadedPaths.length > 0) {
       await cleanupStoragePaths(uploadedPaths);
@@ -124,7 +137,12 @@ export async function cleanupStoragePaths(paths: string[]): Promise<void> {
 
 export async function deleteItemPhotosFromStorage(itemId: string, authorId?: string): Promise<void> {
   const paths = [
-    ...(authorId ? [`items/${authorId}/${itemId}/photo.jpg`, `items/${authorId}/${itemId}/thumb.jpg`] : []),
+    ...(authorId
+      ? [
+          ...PHOTO_SLOT_NAMES.map((name) => `items/${authorId}/${itemId}/${name}`),
+          `items/${authorId}/${itemId}/thumb.jpg`,
+        ]
+      : []),
     `items/${itemId}/photo.jpg`,
     `items/${itemId}/thumb.jpg`,
   ];

@@ -39,7 +39,7 @@ service firebase.storage {
         && authorId == request.auth.uid
         && resource == null
         && itemId.matches('^[a-zA-Z0-9_-]{1,128}$')
-        && fileName in ['photo.jpg', 'thumb.jpg']
+        && fileName in ['photo.jpg', 'photo_1.jpg', 'photo_2.jpg', 'thumb.jpg']
         && isValidPhotoUpload()
         && request.resource.metadata != null
         && request.resource.metadata.authorId == request.auth.uid;

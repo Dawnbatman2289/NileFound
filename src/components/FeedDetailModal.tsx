@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
+import { X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { CampusItem } from '../types/index.ts';
 import { formatDateDDMMYYYY } from '../utils/dateFormatter.ts';
 import { isValidDisplayImageUrl } from '../utils/imageCompressor.ts';
@@ -28,14 +28,30 @@ export const FeedDetailModal: React.FC<FeedDetailModalProps> = ({
   const pointerDownOnBackdropRef = useRef(false);
   const onCloseRef = useRef(onClose);
   const [imgFailed, setImgFailed] = useState(false);
+  const [photoIndex, setPhotoIndex] = useState(0);
+
+  const galleryUrls = useMemo(() => {
+    if (detailItem.category === 'student_id') return [];
+    const list = (detailItem.imageUrls ?? []).filter((u) => isValidDisplayImageUrl(u));
+    if (list.length > 0) return list.slice(0, 3);
+    if (detailPhotoUrl && isValidDisplayImageUrl(detailPhotoUrl)) return [detailPhotoUrl];
+    return [];
+  }, [detailItem.category, detailItem.imageUrls, detailPhotoUrl]);
+
+  const activePhotoUrl = galleryUrls[photoIndex] || galleryUrls[0] || null;
 
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
 
   useEffect(() => {
+    setPhotoIndex(0);
     setImgFailed(false);
-  }, [detailPhotoUrl, detailItem.id]);
+  }, [detailItem.id]);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [activePhotoUrl]);
 
   useEffect(() => {
     const previousFocus = document.activeElement as HTMLElement | null;
@@ -55,11 +71,7 @@ export const FeedDetailModal: React.FC<FeedDetailModalProps> = ({
     };
   }, [detailItem.id]);
 
-  const hasValidPhoto = Boolean(
-    detailPhotoUrl &&
-    !imgFailed &&
-    isValidDisplayImageUrl(detailPhotoUrl)
-  );
+  const hasValidPhoto = Boolean(activePhotoUrl && !imgFailed && isValidDisplayImageUrl(activePhotoUrl));
 
   return createPortal(
     <div
@@ -101,21 +113,66 @@ export const FeedDetailModal: React.FC<FeedDetailModalProps> = ({
           <div className="bg-[#E7F3F3] dark:bg-[#0D2D2D] border border-[#0F6E6E]/25 text-[#0F6E6E] dark:text-[#199595] rounded-[10px] p-3 text-sm">
             Low-Data mode is enabled — full-resolution photos are skipped to save mobile data.
           </div>
-        ) : isLoadingDetailPhoto ? (
+        ) : isLoadingDetailPhoto && galleryUrls.length === 0 ? (
           <div className="h-56 rounded-[10px] bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931] flex items-center justify-center text-[#5C554C] dark:text-[#A8A095]">
             Loading full-resolution photo…
           </div>
-        ) : hasValidPhoto && detailPhotoUrl ? (
-          <div className="rounded-[10px] overflow-hidden bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931]">
-            <img
-              src={detailPhotoUrl}
-              alt={detailItem.title}
-              className="w-full max-h-96 object-contain mx-auto"
-              onLoad={(e) => {
-                if (e.currentTarget.naturalWidth === 0) setImgFailed(true);
-              }}
-              onError={() => setImgFailed(true)}
-            />
+        ) : hasValidPhoto && activePhotoUrl ? (
+          <div className="space-y-2">
+            <div className="relative rounded-[10px] overflow-hidden bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931]">
+              <img
+                src={activePhotoUrl}
+                alt={`${detailItem.title}${galleryUrls.length > 1 ? ` (photo ${photoIndex + 1} of ${galleryUrls.length})` : ''}`}
+                loading="lazy"
+                decoding="async"
+                className="w-full max-h-96 object-contain mx-auto"
+                onLoad={(e) => {
+                  if (e.currentTarget.naturalWidth === 0) setImgFailed(true);
+                }}
+                onError={() => setImgFailed(true)}
+              />
+              {galleryUrls.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Previous photo"
+                    onClick={() => setPhotoIndex((prev) => (prev - 1 + galleryUrls.length) % galleryUrls.length)}
+                    className="absolute left-2 top-1/2 -translate-y-1/2 p-2 min-h-[40px] min-w-[40px] rounded-full bg-black/55 text-white hover:bg-black/75 flex items-center justify-center cursor-pointer"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next photo"
+                    onClick={() => setPhotoIndex((prev) => (prev + 1) % galleryUrls.length)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-2 min-h-[40px] min-w-[40px] rounded-full bg-black/55 text-white hover:bg-black/75 flex items-center justify-center cursor-pointer"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                  <span className="absolute bottom-2 right-2 px-2.5 py-0.5 rounded-full bg-black/65 text-white text-xs font-semibold">
+                    {photoIndex + 1} / {galleryUrls.length}
+                  </span>
+                </>
+              )}
+            </div>
+            {galleryUrls.length > 1 && (
+              <div className="flex items-center justify-center gap-1.5" role="group" aria-label="Photo selector">
+                {galleryUrls.map((url, idx) => (
+                  <button
+                    key={url}
+                    type="button"
+                    aria-label={`Show photo ${idx + 1}`}
+                    aria-pressed={idx === photoIndex}
+                    onClick={() => setPhotoIndex(idx)}
+                    className={`h-2.5 rounded-full transition-all cursor-pointer ${
+                      idx === photoIndex
+                        ? 'w-6 bg-[#0F6E6E] dark:bg-[#199595]'
+                        : 'w-2.5 bg-[#C4BBAF] dark:bg-[#3E3931]'
+                    }`}
+                  />
+                ))}
+              </div>
+            )}
           </div>
         ) : null}
 

@@ -46,8 +46,10 @@ export interface CampusItem {
   custodyStatus?: 'awaiting_dropoff' | 'confirmed';
   authorId?: string;
   thumbUrl?: string; // Firebase Storage thumbnail HTTPS URL or legacy inline feed thumbnail
-  imageUrl?: string; // Firebase Storage full-photo HTTPS URL or legacy preview
-  photoFile?: File; // transient client-only compressed File uploaded to Cloud Storage on submit
+  imageUrl?: string; // Firebase Storage primary full-photo HTTPS URL or legacy preview
+  imageUrls?: string[]; // Up to 3 Firebase Storage full-photo HTTPS URLs
+  photoFile?: File; // transient client-only compressed primary File uploaded to Cloud Storage on submit
+  photoFiles?: File[]; // transient client-only compressed Files (up to 3) uploaded to Cloud Storage on submit
   thumbFile?: File; // transient client-only compressed thumbnail File uploaded to Cloud Storage on submit
   isSensitiveId?: boolean; // If true, photos are blurred/partial
   // Hidden verification question set by finder
@@ -152,3 +154,25 @@ export interface DemoPersonaOption {
   description: string;
   user: User;
 }
+
+export type AuditLogAction =
+  | 'custody_confirmed'
+  | 'claim_approved'
+  | 'claim_rejected'
+  | 'item_returned'
+  | 'item_deleted'
+  | 'role_changed';
+
+export type AuditLogTargetType = 'item' | 'claim' | 'role';
+
+export interface AuditLogEntry {
+  id: string;
+  action: AuditLogAction;
+  actorId: string;
+  actorRole: UserRole;
+  targetType: AuditLogTargetType;
+  targetId: string;
+  summary: string;
+  createdAt: string;
+}
+

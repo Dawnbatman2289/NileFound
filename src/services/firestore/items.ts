@@ -171,6 +171,7 @@ export async function fetchItemFullPhoto(
 export interface SavedItemResult {
   id: string;
   imageUrl?: string;
+  imageUrls?: string[];
   thumbUrl?: string;
 }
 
@@ -191,22 +192,38 @@ export async function saveItemToFirestore(item: CampusItem, user?: User | null):
     isDeskFound && !isPrivilegedOfficer ? 'awaiting_dropoff' : 'confirmed';
 
   const itemRef = doc(collection(db, ITEMS));
+  const photoFilesToUpload = (
+    item.photoFiles && item.photoFiles.length > 0
+      ? item.photoFiles
+      : item.photoFile
+        ? [item.photoFile]
+        : []
+  ).slice(0, 3);
+  const primaryPhotoFile = photoFilesToUpload[0];
+
   let uploaded: {
     imageUrl?: string;
+    imageUrls?: string[];
     thumbUrl?: string;
     mediaDataUrl?: string;
     uploadedPaths: string[];
   } = {
     imageUrl: !isStudentId && isValidStorageImageUrl(item.imageUrl) ? item.imageUrl : undefined,
+    imageUrls:
+      !isStudentId && Array.isArray(item.imageUrls)
+        ? item.imageUrls.filter((u) => isValidStorageImageUrl(u)).slice(0, 3)
+        : undefined,
     thumbUrl: !isStudentId && isValidStorageImageUrl(item.thumbUrl) ? item.thumbUrl : undefined,
     uploadedPaths: [],
   };
 
-  if (!isStudentId && (item.photoFile || item.thumbFile)) {
+  if (!isStudentId && (photoFilesToUpload.length > 0 || item.thumbFile)) {
     const saveFallback = async () => {
-      const fallback = await encodePhotoForFirestoreFallback(item.photoFile, item.thumbFile);
+      // Firestore fallback intentionally stays capped at 1 photo to protect mobile data & document size limits.
+      const fallback = await encodePhotoForFirestoreFallback(primaryPhotoFile, item.thumbFile);
       return {
         imageUrl: undefined,
+        imageUrls: undefined,
         thumbUrl: fallback.thumbUrl,
         mediaDataUrl: fallback.mediaDataUrl,
         uploadedPaths: [] as string[],
@@ -221,7 +238,7 @@ export async function saveItemToFirestore(item: CampusItem, user?: User | null):
         uploaded = await storageMod.uploadItemPhotosToStorage({
           itemId: itemRef.id,
           authorId: uid,
-          photoFile: item.photoFile,
+          photoFiles: photoFilesToUpload,
           thumbFile: item.thumbFile,
         });
       } catch (uploadError: unknown) {
@@ -251,6 +268,7 @@ export async function saveItemToFirestore(item: CampusItem, user?: User | null):
     ...(item.locationDetails?.trim() && { locationDetails: item.locationDetails.trim().slice(0, 160) }),
     ...(!isStudentId && uploaded.thumbUrl && { thumbUrl: uploaded.thumbUrl }),
     ...(!isStudentId && uploaded.imageUrl && { imageUrl: uploaded.imageUrl }),
+    ...(!isStudentId && uploaded.imageUrls && uploaded.imageUrls.length > 0 && { imageUrls: uploaded.imageUrls }),
     ...(item.verificationQuestion?.trim() && { verificationQuestion: item.verificationQuestion.trim().slice(0, 300) }),
     ...((isStudentId || item.isSensitiveId !== undefined) && { isSensitiveId: isStudentId ? true : item.isSensitiveId }),
   };
@@ -300,6 +318,7 @@ export async function saveItemToFirestore(item: CampusItem, user?: User | null):
     return {
       id: itemRef.id,
       imageUrl: uploaded.imageUrl,
+      imageUrls: uploaded.imageUrls,
       thumbUrl: uploaded.thumbUrl,
     };
   } catch (error) {

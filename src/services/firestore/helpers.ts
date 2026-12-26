@@ -172,6 +172,11 @@ export function mapDocToCampusItem(docSnap: QueryDocumentSnapshot<DocumentData>)
     custodyStatus: d.custodyStatus === 'awaiting_dropoff' || d.custodyStatus === 'confirmed' ? d.custodyStatus : undefined,
     thumbUrl: isStudentId ? undefined : (d.thumbUrl || undefined),
     imageUrl: isStudentId ? undefined : (d.imageUrl || undefined),
+    imageUrls: isStudentId
+      ? undefined
+      : Array.isArray(d.imageUrls)
+        ? d.imageUrls.filter((u: unknown): u is string => typeof u === 'string' && u.length > 0).slice(0, 3)
+        : undefined,
     isSensitiveId: d.isSensitiveId || isStudentId,
     verificationQuestion: d.verificationQuestion || undefined,
     reportedByEmailDomain: 'nileuniversity.edu.ng',

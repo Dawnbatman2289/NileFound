@@ -2108,6 +2108,122 @@ test('publicPreviews allows unauthenticated get only, denies list, enforces stud
   await assertFails(deleteDoc(doc(intruderDb, 'publicPreviews/shareItem1')));
 });
 
+test('multi-photo imageUrls allows up to 3 project-bucket URLs, blocks 4+ and student_id photos, and auditLogs is strictly append-only', async () => {
+  const finderDb = testEnv.authenticatedContext(FINDER_UID, verifiedToken(FINDER_EMAIL)).firestore();
+  const masterDb = testEnv.authenticatedContext(MASTER_UID, verifiedToken(MASTER_EMAIL)).firestore();
+  const bucketPrefix = 'https://firebasestorage.googleapis.com/v0/b/kempt-coyote-nc70r.firebasestorage.app/o/items%2F';
+
+  // Allowed: item with 3 project-bucket Storage URLs
+  await assertSucceeds(
+    setDoc(doc(finderDb, 'items/multiPhotoOk'), {
+      title: 'Black Backpack',
+      type: 'found',
+      category: 'bag_backpack',
+      description: 'Found near Student Centre.',
+      location: 'Student Centre',
+      status: 'open',
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      imageUrl: `${bucketPrefix}photo.jpg?alt=media`,
+      imageUrls: [
+        `${bucketPrefix}photo.jpg?alt=media`,
+        `${bucketPrefix}photo_1.jpg?alt=media`,
+        `${bucketPrefix}photo_2.jpg?alt=media`,
+      ],
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // Denied: 4 photos exceeds the 3-photo limit
+  await assertFails(
+    setDoc(doc(finderDb, 'items/multiPhotoTooMany'), {
+      title: 'Too Many Photos',
+      type: 'found',
+      category: 'bag_backpack',
+      description: 'Should fail.',
+      location: 'Student Centre',
+      status: 'open',
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      imageUrls: [
+        `${bucketPrefix}0.jpg?alt=media`,
+        `${bucketPrefix}1.jpg?alt=media`,
+        `${bucketPrefix}2.jpg?alt=media`,
+        `${bucketPrefix}3.jpg?alt=media`,
+      ],
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // Denied: student_id cannot attach imageUrls
+  await assertFails(
+    setDoc(doc(finderDb, 'items/studentIdMultiPhoto'), {
+      title: 'Found ID Card',
+      type: 'found',
+      category: 'student_id',
+      description: 'Should fail.',
+      location: 'Main Campus Gate',
+      status: 'open',
+      holdingLocation: 'security_main_gate',
+      custodyStatus: 'awaiting_dropoff',
+      isSensitiveId: true,
+      authorId: FINDER_UID,
+      imageUrls: [`${bucketPrefix}id.jpg?alt=media`],
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // Allowed: master admin creates an immutable audit log entry
+  await assertSucceeds(
+    setDoc(doc(masterDb, 'auditLogs/log1'), {
+      action: 'custody_confirmed',
+      actorId: MASTER_UID,
+      actorRole: 'admin',
+      targetType: 'item',
+      targetId: 'multiPhotoOk',
+      summary: 'Confirmed physical custody at Main Gate.',
+      createdAt: serverTimestamp(),
+    })
+  );
+
+  // Denied: regular student cannot read auditLogs, spoof admin role, or log role_changed
+  await assertFails(getDoc(doc(finderDb, 'auditLogs/log1')));
+  await assertFails(
+    setDoc(doc(finderDb, 'auditLogs/spoofAdmin'), {
+      action: 'item_returned',
+      actorId: FINDER_UID,
+      actorRole: 'admin',
+      targetType: 'item',
+      targetId: 'multiPhotoOk',
+      summary: 'Spoofed role.',
+      createdAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(finderDb, 'auditLogs/spoofRoleChange'), {
+      action: 'role_changed',
+      actorId: FINDER_UID,
+      actorRole: 'student',
+      targetType: 'role',
+      targetId: FINDER_UID,
+      summary: 'Tried to log role change.',
+      createdAt: serverTimestamp(),
+    })
+  );
+
+  // Denied: even master admin cannot update or delete an existing auditLog entry (append-only)
+  await assertFails(
+    updateDoc(doc(masterDb, 'auditLogs/log1'), {
+      summary: 'Tampered history.',
+    })
+  );
+  await assertFails(deleteDoc(doc(masterDb, 'auditLogs/log1')));
+});
+
+
 
 
 
