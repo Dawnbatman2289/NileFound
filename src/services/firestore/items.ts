@@ -6,19 +6,37 @@
  */
 
 import {
-  collection, doc, getDoc, getDocs, getCountFromServer, updateDoc, onSnapshot,
+  collection, doc, getDoc, getDocs, getCountFromServer, setDoc, updateDoc, onSnapshot,
   query, orderBy, where, limit, startAfter, writeBatch, serverTimestamp, deleteField,
   Query, QueryDocumentSnapshot, DocumentData, Unsubscribe,
 } from 'firebase/firestore';
 import { db, auth, handleFirestoreError, OperationType } from '../../lib/firebase.ts';
-import { CampusItem, ItemCategory, ItemType, User, UserRole } from '../../types/index.ts';
+import {
+  CampusItem,
+  CampusStats,
+  DESK_HOLDING_LOCATIONS,
+  ItemCategory,
+  ItemType,
+  User,
+  UserRole,
+} from '../../types/index.ts';
 import { canUserModerate } from '../../utils/admin.ts';
 import { normalizeNileEmail, resolveDisplayName } from '../../utils/authValidation.ts';
 import { normalizeCustomLocation } from '../../config/locations.ts';
 import { reportError } from '../../components/ErrorBoundary.tsx';
 import {
-  ITEMS, CLAIMS, ITEMS_PAGE_SIZE, CampusAuditCounts, ItemPage, ItemPrivateDetails,
-  assertFirestoreReady, mapDocToCampusItem, toIsoString, withOfflineRetry,
+  AUDIT_LOGS,
+  ITEMS,
+  CLAIMS,
+  STATS,
+  ITEMS_PAGE_SIZE,
+  CampusAuditCounts,
+  ItemPage,
+  ItemPrivateDetails,
+  assertFirestoreReady,
+  mapDocToCampusItem,
+  toIsoString,
+  withOfflineRetry,
 } from './helpers.ts';
 import { fetchUserRole } from './roles.ts';
 import {
@@ -30,7 +48,22 @@ import { planItemDeleteBatches } from '../../utils/claimDecision.ts';
 import { getSanitizedPublicTitle } from '../../utils/shareLinks.ts';
 import { sanitizeAuditSummary } from './auditLogs.ts';
 
+export {
+  createOfficerItemWithIntake,
+  fetchItemIntake,
+  saveItemIntake,
+  editDeskItemWithAudit,
+  recordDirectHandover,
+  type OfficerIntakeFields,
+  type CreateOfficerItemParams,
+  type CreateOfficerItemResult,
+  type DeskItemSafeEditParams,
+  type DirectHandoverParams,
+} from './intake.ts';
+
 const PUBLIC_PREVIEWS = 'publicPreviews';
+const ACTIVE_CUSTODY_STATUSES = ['open', 'claim_requested', 'verified'] as const;
+const COUNT_CAP = 50;
 
 export interface PublicItemPreview {
   itemId: string;
@@ -116,6 +149,15 @@ export async function fetchItemsByIds(itemIds: string[]): Promise<CampusItem[]> 
   }
 }
 
+function isIgnorablePreviewSyncError(error: unknown): boolean {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code || '')
+      : '';
+  const msg = error instanceof Error ? error.message : String(error ?? '');
+  return code === 'not-found' || msg.includes('not-found') || msg.includes('No document to update');
+}
+
 export async function syncPublicPreviewStatus(
   itemId: string,
   status: CampusItem['status']
@@ -126,8 +168,11 @@ export async function syncPublicPreviewStatus(
       status,
       updatedAt: serverTimestamp(),
     });
-  } catch {
-    // Best-effort sync; legacy items without a publicPreview doc should never break status updates.
+  } catch (error) {
+    // Legacy items may lack a publicPreview doc; surface all other failures for diagnostics.
+    if (!isIgnorablePreviewSyncError(error)) {
+      reportError(`syncPublicPreviewStatus(${itemId})`, error);
+    }
   }
 }
 
@@ -186,6 +231,24 @@ export async function fetchItemsPage(cursor?: QueryDocumentSnapshot<DocumentData
   }
 }
 
+export async function fetchActiveCustodyItems(maxResults = 50): Promise<CampusItem[]> {
+  try {
+    assertFirestoreReady();
+    const safeLimit = Math.min(Math.max(1, maxResults), COUNT_CAP);
+    const q = query(
+      collection(db, ITEMS),
+      where('holdingLocation', 'in', [...DESK_HOLDING_LOCATIONS]),
+      where('status', 'in', [...ACTIVE_CUSTODY_STATUSES]),
+      orderBy('createdAt', 'desc'),
+      limit(safeLimit)
+    );
+    const snapshot = await withOfflineRetry(() => getDocs(q));
+    return snapshot.docs.map(mapDocToCampusItem);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, ITEMS);
+  }
+}
+
 export async function fetchMatchCandidatesFromFirestore(
   targetType: ItemType,
   category: ItemCategory,
@@ -193,13 +256,14 @@ export async function fetchMatchCandidatesFromFirestore(
 ): Promise<CampusItem[]> {
   try {
     assertFirestoreReady();
+    const safeLimit = Math.min(Math.max(1, maxResults), COUNT_CAP);
     const q = query(
       collection(db, ITEMS),
       where('type', '==', targetType),
       where('category', '==', category),
       where('status', '==', 'open'),
       orderBy('createdAt', 'desc'),
-      limit(maxResults)
+      limit(safeLimit)
     );
     const snapshot = await withOfflineRetry(() => getDocs(q));
     return snapshot.docs.map(mapDocToCampusItem);
@@ -344,12 +408,22 @@ export async function saveItemToFirestore(item: CampusItem, user?: User | null):
     }
   }
 
+  const safeTitle =
+    isStudentId && item.type === 'found'
+      ? 'A student ID card was found'
+      : item.title.replace(/@/g, '').trim().slice(0, 100);
+  const safeBrand = item.brand ? item.brand.replace(/@/g, '').trim().slice(0, 40) : '';
+  const safeColor = item.color ? item.color.replace(/@/g, '').trim().slice(0, 32) : '';
+  const safeRefCode = item.refCode
+    ? item.refCode.trim().toUpperCase().replace(/[^A-Z0-9-]+/g, '').slice(0, 24)
+    : '';
+
   const payload: Record<string, unknown> = {
-    title: item.title.trim().slice(0, 100),
+    title: safeTitle,
     type: item.type,
     category: item.category,
     description: item.description.trim().slice(0, 1000),
-    location: normalizeCustomLocation(item.location),
+    location: normalizeCustomLocation(item.location).replace(/@/g, '').trim().slice(0, 100),
     dateLostOrFound: item.dateLostOrFound.slice(0, 40),
     status: 'open',
     holdingLocation: resolvedHoldingLocation,
@@ -357,6 +431,12 @@ export async function saveItemToFirestore(item: CampusItem, user?: User | null):
     authorId: uid,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
+    ...(safeRefCode && isPrivilegedOfficer ? { refCode: safeRefCode } : {}),
+    ...(item.intakeChannel && (item.intakeChannel === 'student_post' || isPrivilegedOfficer)
+      ? { intakeChannel: item.intakeChannel }
+      : {}),
+    ...(safeBrand ? { brand: safeBrand } : {}),
+    ...(safeColor ? { color: safeColor } : {}),
     ...(item.locationDetails?.trim() && { locationDetails: item.locationDetails.trim().slice(0, 160) }),
     ...(!isStudentId && uploaded.thumbUrl && { thumbUrl: uploaded.thumbUrl }),
     ...(!isStudentId && uploaded.imageUrl && { imageUrl: uploaded.imageUrl }),
@@ -480,7 +560,11 @@ export async function updateItemStatusInFirestore(itemId: string, status: Campus
   try {
     assertFirestoreReady();
     await updateDoc(doc(db, ITEMS, itemId), { status, updatedAt: serverTimestamp() });
-    await updateDoc(doc(db, PUBLIC_PREVIEWS, itemId), { status, updatedAt: serverTimestamp() }).catch(() => {});
+    await updateDoc(doc(db, PUBLIC_PREVIEWS, itemId), { status, updatedAt: serverTimestamp() }).catch((err) => {
+      if (!isIgnorablePreviewSyncError(err)) {
+        reportError(`updateItemStatusInFirestore preview sync(${itemId})`, err);
+      }
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `${ITEMS}/${itemId}`);
   }
@@ -527,7 +611,11 @@ export async function updateItemDetailsInFirestore(
       ...(meta?.category === 'student_id' ? {} : { title: publicTitle }),
       location: cleanLocation,
       updatedAt: serverTimestamp(),
-    }).catch(() => {});
+    }).catch((err) => {
+      if (!isIgnorablePreviewSyncError(err)) {
+        reportError(`updateItemDetailsInFirestore preview sync(${itemId})`, err);
+      }
+    });
     return {
       title: cleanTitle,
       description: cleanDescription,
@@ -565,41 +653,178 @@ export async function expireItemsInFirestore(itemIds: string[]): Promise<void> {
   }
 }
 
-export async function fetchCampusAuditCounts(): Promise<CampusAuditCounts> {
+/**
+ * Admin-only batch expiry that also appends an immutable `items_expired` audit log entry.
+ */
+export async function expireItemsBatchWithAudit(
+  itemIds: string[],
+  actorRole: UserRole = 'admin',
+  summary?: string
+): Promise<number> {
+  if (itemIds.length === 0) return 0;
+  const uid = auth.currentUser?.uid;
   try {
-    const [totalSnap, foundSnap, foundRetSnap, totalRetSnap, custodySnap, awaitingCustodySnap, pendingSnap] = await withOfflineRetry(() =>
-      Promise.all([
-        getCountFromServer(collection(db, ITEMS)),
-        getCountFromServer(query(collection(db, ITEMS), where('type', '==', 'found'))),
-        getCountFromServer(query(collection(db, ITEMS), where('type', '==', 'found'), where('status', '==', 'returned'))),
-        getCountFromServer(query(collection(db, ITEMS), where('status', '==', 'returned'))),
-        getCountFromServer(
-          query(
-            collection(db, ITEMS),
-            where('holdingLocation', 'in', ['security_main_gate', 'student_affairs_office', 'library_desk', 'faculty_officer'])
-          )
-        ),
-        getCountFromServer(
-          query(
-            collection(db, ITEMS),
-            where('type', '==', 'found'),
-            where('custodyStatus', '==', 'awaiting_dropoff')
-          )
-        ),
-        getCountFromServer(query(collection(db, CLAIMS), where('status', '==', 'pending'))),
-      ])
-    );
+    assertFirestoreReady();
+    const todayKey = new Date().toISOString().slice(0, 10).replace(/-/g, '_');
+    const uniqueIds = Array.from(new Set(itemIds.filter(Boolean)));
+    for (let i = 0; i < uniqueIds.length; i += 449) {
+      const chunk = uniqueIds.slice(i, i + 449);
+      const batch = writeBatch(db);
+      chunk.forEach((id) => {
+        batch.update(doc(db, ITEMS, id), { status: 'expired', updatedAt: serverTimestamp() });
+      });
+      if (i === 0 && uid) {
+        const suffix = Math.random().toString(36).slice(2, 6);
+        batch.set(doc(db, AUDIT_LOGS, `items_expired_${todayKey}_${suffix}`), {
+          action: 'items_expired',
+          actorId: uid,
+          actorRole,
+          targetType: 'item',
+          targetId: `batch_${todayKey}`,
+          summary: sanitizeAuditSummary(summary || `Expired ${uniqueIds.length} inactive campus notices.`),
+          createdAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+    }
+    return uniqueIds.length;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, ITEMS);
+  }
+}
+
+export interface FetchCampusAuditCountsOptions {
+  isAdmin?: boolean;
+  isSecurity?: boolean;
+}
+
+/**
+ * Fetches capped (limit 50) server counts matching firestore.rules `request.query.limit <= 50`.
+ * Excludes `returned` and `expired` from active custody / awaiting drop-off counts.
+ * Marks `isCapped[metric] = true` when a count hits 50 so UI can show "50+" honestly.
+ */
+export async function fetchCampusAuditCounts(
+  options: FetchCampusAuditCountsOptions = {}
+): Promise<CampusAuditCounts> {
+  const isSecurityOnly = Boolean(options.isSecurity && !options.isAdmin);
+  try {
+    const [totalSnap, foundSnap, foundRetSnap, totalRetSnap, custodySnap, awaitingCustodySnap, pendingSnap] =
+      await withOfflineRetry(() =>
+        Promise.all([
+          getCountFromServer(query(collection(db, ITEMS), limit(COUNT_CAP))),
+          getCountFromServer(query(collection(db, ITEMS), where('type', '==', 'found'), limit(COUNT_CAP))),
+          getCountFromServer(
+            query(collection(db, ITEMS), where('type', '==', 'found'), where('status', '==', 'returned'), limit(COUNT_CAP))
+          ),
+          getCountFromServer(query(collection(db, ITEMS), where('status', '==', 'returned'), limit(COUNT_CAP))),
+          getCountFromServer(
+            query(
+              collection(db, ITEMS),
+              where('holdingLocation', 'in', [...DESK_HOLDING_LOCATIONS]),
+              where('status', 'in', [...ACTIVE_CUSTODY_STATUSES]),
+              limit(COUNT_CAP)
+            )
+          ),
+          // Uses composite index (status ASC, custodyStatus ASC); only found desk items ever set awaiting_dropoff.
+          getCountFromServer(
+            query(
+              collection(db, ITEMS),
+              where('custodyStatus', '==', 'awaiting_dropoff'),
+              where('status', 'in', [...ACTIVE_CUSTODY_STATUSES]),
+              limit(COUNT_CAP)
+            )
+          ),
+          isSecurityOnly
+            ? getCountFromServer(
+                query(
+                  collection(db, CLAIMS),
+                  where('holdingLocation', 'in', [...DESK_HOLDING_LOCATIONS]),
+                  where('status', '==', 'pending'),
+                  limit(COUNT_CAP)
+                )
+              )
+            : getCountFromServer(query(collection(db, CLAIMS), where('status', '==', 'pending'), limit(COUNT_CAP))),
+        ])
+      );
+
+    const totalItems = totalSnap.data().count;
+    const totalFound = foundSnap.data().count;
+    const foundReturned = foundRetSnap.data().count;
+    const totalReturned = totalRetSnap.data().count;
+    const custodyCount = custodySnap.data().count;
+    const awaitingCustodyCount = awaitingCustodySnap.data().count;
+    const pendingClaimsCount = pendingSnap.data().count;
+
     return {
-      totalItems: totalSnap.data().count,
-      totalFound: foundSnap.data().count,
-      foundReturned: foundRetSnap.data().count,
-      totalReturned: totalRetSnap.data().count,
-      custodyCount: custodySnap.data().count,
-      awaitingCustodyCount: awaitingCustodySnap.data().count,
-      pendingClaimsCount: pendingSnap.data().count,
+      totalItems,
+      totalFound,
+      foundReturned,
+      totalReturned,
+      custodyCount,
+      awaitingCustodyCount,
+      pendingClaimsCount,
+      isCapped: {
+        totalItems: totalItems >= COUNT_CAP,
+        totalFound: totalFound >= COUNT_CAP,
+        foundReturned: foundReturned >= COUNT_CAP,
+        totalReturned: totalReturned >= COUNT_CAP,
+        custodyCount: custodyCount >= COUNT_CAP,
+        awaitingCustodyCount: awaitingCustodyCount >= COUNT_CAP,
+        pendingClaimsCount: pendingClaimsCount >= COUNT_CAP,
+      },
+      source: 'count_query',
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, ITEMS);
+  }
+}
+
+/** Optional historical exact summary doc (/stats/campus), readable by staff/admin only. */
+export async function fetchCampusStatsDoc(): Promise<CampusStats | null> {
+  try {
+    assertFirestoreReady();
+    const snap = await withOfflineRetry(() => getDoc(doc(db, STATS, 'campus')));
+    if (!snap.exists()) return null;
+    const d = snap.data();
+    return {
+      totalItems: Number(d.totalItems) || 0,
+      totalFound: Number(d.totalFound) || 0,
+      foundReturned: Number(d.foundReturned) || 0,
+      totalReturned: Number(d.totalReturned) || 0,
+      custodyCount: Number(d.custodyCount) || 0,
+      awaitingCustodyCount: Number(d.awaitingCustodyCount) || 0,
+      pendingClaimsCount: Number(d.pendingClaimsCount) || 0,
+      updatedAt: toIsoString(d.updatedAt),
+      updatedByUid: String(d.updatedByUid || ''),
+    };
+  } catch (error) {
+    reportError('fetchCampusStatsDoc failed', error);
+    return null;
+  }
+}
+
+/** Admin-only write to update the optional /stats/campus snapshot document. */
+export async function syncCampusStatsDoc(
+  counts: Omit<CampusAuditCounts, 'isCapped' | 'source'>
+): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Admin sign-in required to update campus stats.');
+  const clampInt = (n: number) => Math.max(0, Math.min(1_000_000, Math.trunc(n)));
+  try {
+    assertFirestoreReady();
+    await setDoc(doc(db, STATS, 'campus'), {
+      totalItems: clampInt(counts.totalItems),
+      totalFound: clampInt(counts.totalFound),
+      foundReturned: clampInt(counts.foundReturned),
+      totalReturned: clampInt(counts.totalReturned),
+      custodyCount: clampInt(counts.custodyCount),
+      awaitingCustodyCount: clampInt(counts.awaitingCustodyCount),
+      pendingClaimsCount: clampInt(counts.pendingClaimsCount),
+      updatedAt: serverTimestamp(),
+      updatedByUid: uid,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `${STATS}/campus`);
   }
 }
 
@@ -620,7 +845,7 @@ async function fetchAllPaginatedDocs(baseQuery: Query<DocumentData>): Promise<Qu
 
 export interface DeleteItemOptions {
   isAdmin?: boolean;
-  item?: Pick<CampusItem, 'type' | 'category' | 'imageUrl' | 'thumbUrl' | 'mediaCount'> & { authorId?: string };
+  item?: Pick<CampusItem, 'type' | 'category' | 'imageUrl' | 'imageUrls' | 'thumbUrl' | 'mediaCount'> & { authorId?: string };
   auditLog?: {
     actorRole: UserRole;
     summary: string;
@@ -646,6 +871,9 @@ export async function deleteItemFromFirestore(itemId: string, options?: DeleteIt
           type: d.type,
           category: d.category,
           imageUrl: d.imageUrl,
+          imageUrls: Array.isArray(d.imageUrls)
+            ? d.imageUrls.filter((u: unknown): u is string => typeof u === 'string' && u.length > 0).slice(0, 3)
+            : undefined,
           thumbUrl: d.thumbUrl,
           mediaCount: typeof d.mediaCount === 'number' ? d.mediaCount : undefined,
           authorId: typeof d.authorId === 'string' ? d.authorId : undefined,
@@ -683,15 +911,18 @@ export async function deleteItemFromFirestore(itemId: string, options?: DeleteIt
 
     const mediaRefs = FALLBACK_MEDIA_DOC_IDS.map((slotId) => doc(db, ITEMS, itemId, 'media', slotId));
     const privateDetailsRef = doc(db, ITEMS, itemId, 'private', 'details');
+    const privateIntakeRef = doc(db, ITEMS, itemId, 'private', 'intake');
     const secretRef = doc(db, ITEMS, itemId, 'secrets', 'verification');
 
     const hasLegacyMedia =
       !itemMeta ||
       (itemMeta.category !== 'student_id' &&
         (Boolean(itemMeta.mediaCount) || Boolean(itemMeta.thumbUrl)) &&
-        !isValidStorageImageUrl(itemMeta.imageUrl));
+        !isValidStorageImageUrl(itemMeta.imageUrl) &&
+        !(itemMeta.imageUrls && itemMeta.imageUrls.some((u) => isValidStorageImageUrl(u))));
     const candidateSubdocRefs = [
       privateDetailsRef,
+      ...(isAdminUser ? [privateIntakeRef] : []),
       ...(isFoundItem ? [secretRef] : []),
       ...(hasLegacyMedia ? mediaRefs : []),
     ];
@@ -731,7 +962,9 @@ export async function deleteItemFromFirestore(itemId: string, options?: DeleteIt
     const hasStoragePhotos =
       !itemMeta ||
       (itemMeta.category !== 'student_id' &&
-        (isValidStorageImageUrl(itemMeta.imageUrl) || isValidStorageImageUrl(itemMeta.thumbUrl)));
+        (isValidStorageImageUrl(itemMeta.imageUrl) ||
+          isValidStorageImageUrl(itemMeta.thumbUrl) ||
+          Boolean(itemMeta.imageUrls && itemMeta.imageUrls.some((u) => isValidStorageImageUrl(u)))));
     if (hasStoragePhotos) {
       const { deleteItemPhotosFromStorage } = await import('../storage/itemPhotos.ts');
       await deleteItemPhotosFromStorage(itemId, itemMeta?.authorId || (!isAdminUser ? uid : undefined));

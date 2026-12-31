@@ -89,6 +89,8 @@ export function useClaims({
       async (isActive) => {
         const { subscribeToRealtimeClaims } = await import('../services/firestore/claims.ts');
         if (!isActive()) return () => {};
+        const isAdmin = currentUser?.role === 'admin' || currentUser?.isAdmin === true;
+        const isSecurity = currentUser?.role === 'security';
         return subscribeToRealtimeClaims(
           currentUser,
           (liveClaims, moreClaims, nextCursor) => {
@@ -106,7 +108,9 @@ export function useClaims({
             if (!isActive()) return;
             reportError('subscribeToRealtimeClaims failed', err);
             dispatch({ type: 'SET_ERROR', error: 'Could not load claims. Check your connection and try again.' });
-          }
+          },
+          undefined,
+          { isAdmin, isSecurity }
         );
       },
       (err) => {
@@ -121,7 +125,12 @@ export function useClaims({
     dispatch({ type: 'START_LOAD_MORE' });
     try {
       const { fetchMoreClaimsPage } = await import('../services/firestore/claims.ts');
-      const page = await fetchMoreClaimsPage(currentUser, state.claimsCursor);
+      const isAdmin = currentUser?.role === 'admin' || currentUser?.isAdmin === true;
+      const isSecurity = currentUser?.role === 'security';
+      const page = await fetchMoreClaimsPage(currentUser, state.claimsCursor, undefined, {
+        isAdmin,
+        isSecurity,
+      });
       hasSeededOrMutatedDemoRef.current = true;
       hasPaginatedRef.current = true;
       dispatch({ type: 'APPEND_CLAIMS_PAGE', claims: page.claims, hasMore: page.hasMore, cursor: page.cursor });
@@ -164,6 +173,7 @@ export function useClaims({
             ...newClaim,
             claimantId: fromUid,
             finderId: matchingItem?.authorId,
+            holdingLocation: matchingItem?.holdingLocation,
             privateLoaded: true,
           },
           ...prev,
@@ -244,8 +254,13 @@ export function useClaims({
 
         if (!isDemoMode) {
           const { updateClaimStatusInFirestore } = await import('../services/firestore/claims.ts');
+          const isAdmin = currentUser?.role === 'admin' || currentUser?.isAdmin === true;
+          const isSecurity = currentUser?.role === 'security';
           const finderFilter = canUserModerate(currentUser) ? undefined : fromUid;
-          const result = await updateClaimStatusInFirestore(claimId, itemId, 'approved', finderFilter);
+          const result = await updateClaimStatusInFirestore(claimId, itemId, 'approved', finderFilter, {
+            isAdmin,
+            isSecurity,
+          });
           autoRejectedIds = result.autoRejectedIds;
         }
 
@@ -270,7 +285,7 @@ export function useClaims({
                 summary: `Approved ownership claim for "${claim?.itemTitle || itemId}".`,
               })
             )
-            .catch(() => {});
+            .catch((err) => reportError('Audit log claim_approved failed', err));
         }
 
         if (claim?.claimantId) {
@@ -308,8 +323,13 @@ export function useClaims({
         let nextItemStatus: CampusItem['status'] = localOtherPending === 0 ? 'open' : 'claim_requested';
         if (!isDemoMode) {
           const { updateClaimStatusInFirestore } = await import('../services/firestore/claims.ts');
+          const isAdmin = currentUser?.role === 'admin' || currentUser?.isAdmin === true;
+          const isSecurity = currentUser?.role === 'security';
           const finderFilter = canUserModerate(currentUser) ? undefined : fromUid;
-          const result = await updateClaimStatusInFirestore(claimId, claim.itemId, 'rejected', finderFilter);
+          const result = await updateClaimStatusInFirestore(claimId, claim.itemId, 'rejected', finderFilter, {
+            isAdmin,
+            isSecurity,
+          });
           nextItemStatus = result.nextItemStatus;
         }
         setClaims((prev) => prev.map((c) => (c.id === claimId ? { ...c, status: 'rejected' } : c)));
@@ -328,7 +348,7 @@ export function useClaims({
                 summary: `Rejected ownership claim for "${claim.itemTitle}".`,
               })
             )
-            .catch(() => {});
+            .catch((err) => reportError('Audit log claim_rejected failed', err));
         }
 
         if (claim.claimantId) {

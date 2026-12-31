@@ -10,13 +10,28 @@
 export const ONBOARDING_SEEN_KEY = 'nilefound_onboarding_seen_v1';
 export const RELEASE_SEEN_KEY = 'nilefound_seen_release_v1';
 
+const DEFAULT_FEEDBACK_URL =
+  'https://github.com/Dawnbatman2289/NileFound/issues/new?title=%5BPilot+Feedback%5D+';
+
+/** Validates an optional feedback URL so only https:// links are ever exposed in the UI. */
+export function resolveSafeFeedbackUrl(raw?: string | null): string {
+  const candidate = (raw ?? '').trim();
+  if (!candidate) return DEFAULT_FEEDBACK_URL;
+  try {
+    const parsed = new URL(candidate);
+    return parsed.protocol === 'https:' ? parsed.toString() : DEFAULT_FEEDBACK_URL;
+  } catch {
+    return DEFAULT_FEEDBACK_URL;
+  }
+}
+
 /** Bump this string whenever you add a new entry to RELEASE_NOTES. */
-export const CURRENT_RELEASE_VERSION = '2026.12.1';
+export const CURRENT_RELEASE_VERSION = '2026.12.2';
 
 /** Set VITE_FEEDBACK_URL in .env to point to a Google Form; falls back to GitHub Issues. */
-export const PILOT_FEEDBACK_URL =
-  (import.meta.env?.VITE_FEEDBACK_URL as string | undefined)?.trim() ||
-  'https://github.com/Dawnbatman2289/NileFound/issues/new?title=%5BPilot+Feedback%5D+';
+export const PILOT_FEEDBACK_URL = resolveSafeFeedbackUrl(
+  import.meta.env?.VITE_FEEDBACK_URL as string | undefined
+);
 
 export interface OnboardingStep {
   step: number;
@@ -66,6 +81,37 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
     version: CURRENT_RELEASE_VERSION,
+    date: 'December 2026',
+    headline: 'Verified Campus Map, Faster Matching & Officer Desk Tools',
+    items: [
+      {
+        title: 'Verified Nile University Abuja Locations',
+        badge: 'Improved',
+        summary: 'Unified Block A to F aliases with Niger, Volta, Nile, Limpopo, Congo, and Ubangi buildings, separated off-campus Asokoro Hostel, and added Bamboo Food Court, White Nile Hostel, and more.',
+        howToUse: 'Filter or report using either official building names or familiar block codes and matches stay linked.',
+      },
+      {
+        title: 'Expanded Item Categories',
+        badge: 'New',
+        summary: 'Added dedicated categories for Wallets and ATM Cards, Water Bottles, Glasses and Watches, Earbuds, and Umbrellas.',
+        howToUse: 'Choose the exact category when reporting or filtering items in the campus feed.',
+      },
+      {
+        title: 'Officer Rapid Intake & Desk Handover',
+        badge: 'New',
+        summary: 'Staff can now log both Found and Lost desk reports with reference codes, private shelf locations, and direct handover receipts.',
+        howToUse: 'Open Operations Desk to log walk-in, phone, or WhatsApp notices and print offline QR bag tags.',
+      },
+      {
+        title: 'Hardened Privacy & Least-Privilege Security',
+        badge: 'Security',
+        summary: 'Scoped Campus Security reads strictly to desk-custody records, tightened Storage URL pinning, and improved phone and email scrubbing.',
+        howToUse: 'All personal contact details remain protected inside verified campus accounts and staff-only custody records.',
+      },
+    ],
+  },
+  {
+    version: '2026.12.1',
     date: 'December 2026',
     headline: 'Campus Pilot Launch Pack',
     items: [

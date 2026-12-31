@@ -77,12 +77,15 @@ export async function assignUserRoleByEmail(
     throw new Error('Enter a valid @nileuniversity.edu.ng email address.');
   }
 
-  const actor = (assignedByEmail || auth.currentUser.email || 'admin').slice(0, 128);
+  const safeActor =
+    assignedByEmail && !assignedByEmail.includes('@')
+      ? assignedByEmail.trim().slice(0, 128) || 'Project Owner'
+      : 'Project Owner';
   const payload = {
     role: newRole,
     email,
     assignedAt: serverTimestamp(),
-    assignedBy: actor,
+    assignedBy: safeActor,
   };
 
   try {
@@ -261,25 +264,26 @@ export async function fetchRolesPage(
   options: { fetchAdmins?: boolean; fetchRoles?: boolean; fetchInvites?: boolean } = {}
 ): Promise<RolesPage> {
   const { fetchAdmins = false, fetchRoles = true, fetchInvites = true } = options;
+  const safePageSize = Math.min(Math.max(1, pageSize), 49);
   try {
     const [adminsSnap, rolesSnap, invitesSnap] = await Promise.all([
       fetchAdmins
-        ? getDocs(query(collection(db, ADMINS), orderBy('__name__'), limit(pageSize + 1), ...(cursors.admins ? [startAfter(cursors.admins)] : [])))
+        ? getDocs(query(collection(db, ADMINS), orderBy('__name__'), limit(safePageSize + 1), ...(cursors.admins ? [startAfter(cursors.admins)] : [])))
         : Promise.resolve(null),
       fetchRoles
-        ? getDocs(query(collection(db, ROLES), orderBy('__name__'), limit(pageSize + 1), ...(cursors.roles ? [startAfter(cursors.roles)] : [])))
+        ? getDocs(query(collection(db, ROLES), orderBy('__name__'), limit(safePageSize + 1), ...(cursors.roles ? [startAfter(cursors.roles)] : [])))
         : Promise.resolve(null),
       fetchInvites
-        ? getDocs(query(collection(db, STAFF_INVITES), orderBy('__name__'), limit(pageSize + 1), ...(cursors.invites ? [startAfter(cursors.invites)] : [])))
+        ? getDocs(query(collection(db, STAFF_INVITES), orderBy('__name__'), limit(safePageSize + 1), ...(cursors.invites ? [startAfter(cursors.invites)] : [])))
         : Promise.resolve(null),
     ]);
 
-    const adminsDocs = adminsSnap ? adminsSnap.docs.slice(0, pageSize) : [];
-    const rolesDocs = rolesSnap ? rolesSnap.docs.slice(0, pageSize) : [];
-    const invitesDocs = invitesSnap ? invitesSnap.docs.slice(0, pageSize) : [];
-    const hasMoreAdmins = Boolean(adminsSnap && adminsSnap.docs.length > pageSize);
-    const hasMoreRoles = Boolean(rolesSnap && rolesSnap.docs.length > pageSize);
-    const hasMoreInvites = Boolean(invitesSnap && invitesSnap.docs.length > pageSize);
+    const adminsDocs = adminsSnap ? adminsSnap.docs.slice(0, safePageSize) : [];
+    const rolesDocs = rolesSnap ? rolesSnap.docs.slice(0, safePageSize) : [];
+    const invitesDocs = invitesSnap ? invitesSnap.docs.slice(0, safePageSize) : [];
+    const hasMoreAdmins = Boolean(adminsSnap && adminsSnap.docs.length > safePageSize);
+    const hasMoreRoles = Boolean(rolesSnap && rolesSnap.docs.length > safePageSize);
+    const hasMoreInvites = Boolean(invitesSnap && invitesSnap.docs.length > safePageSize);
 
     return {
       records: normalizeRoleRecords(adminsDocs, rolesDocs, invitesDocs),

@@ -143,3 +143,59 @@ test('findMatchingItems bounds fuzzy search scope to items logged within the pas
   assert.equal(matches[0].item.id, 'found-recent');
 });
 
+test('calculateMatchScore exposes isDuplicateCandidate and findLiveMatches/findDuplicateCandidates work with aliases', async () => {
+  const { findLiveMatches, findDuplicateCandidates } = await import('./matching.ts');
+  const nowMs = new Date('2026-12-20T12:00:00Z').getTime();
+
+  const existingFound: CampusItem = {
+    id: 'found-niger-1',
+    type: 'found',
+    title: 'Black Casio FX-991EX Calculator',
+    category: 'calculator',
+    description: 'Black Casio scientific calculator found after lecture',
+    location: 'Niger House',
+    brand: 'Casio',
+    color: 'Black',
+    dateLostOrFound: '2026-12-20',
+    status: 'open',
+    holdingLocation: 'security_main_gate',
+    createdAt: '2026-12-20T10:00:00Z',
+  };
+
+  // Opposite-type live match using alias 'Block A' <-> 'Niger House'
+  const lostMatches = findLiveMatches(
+    {
+      type: 'lost',
+      category: 'calculator',
+      title: 'Black Casio FX-991EX Calculator',
+      description: 'Black Casio scientific calculator',
+      location: 'Block A',
+      dateLostOrFound: '2026-12-20',
+    },
+    [existingFound],
+    3,
+    nowMs
+  );
+  assert.equal(lostMatches.length, 1);
+  assert.equal(lostMatches[0].result.isLikelyMatch, true);
+  assert.equal(lostMatches[0].result.isDuplicateCandidate, true);
+
+  // Same-type duplicate detection
+  const duplicates = findDuplicateCandidates(
+    {
+      type: 'found',
+      category: 'calculator',
+      title: 'Black Casio FX-991EX Calculator',
+      description: 'Black Casio scientific calculator found after lecture',
+      location: 'Block A',
+      dateLostOrFound: '2026-12-20',
+    },
+    [existingFound],
+    2,
+    nowMs
+  );
+  assert.equal(duplicates.length, 1);
+  assert.equal(duplicates[0].item.id, 'found-niger-1');
+  assert.equal(duplicates[0].result.isDuplicateCandidate, true);
+});
+

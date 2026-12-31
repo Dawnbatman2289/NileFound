@@ -3,12 +3,15 @@ import assert from 'node:assert/strict';
 import { sanitizeAuditSummary } from '../services/firestore/auditLogs.ts';
 import { resolveAuditActorRole } from './admin.ts';
 
-test('sanitizeAuditSummary strips email addresses and @ symbols and clamps length', () => {
+test('sanitizeAuditSummary strips email addresses, @ symbols, leading formula prefixes, and clamps length', () => {
   const cleaned = sanitizeAuditSummary('Approved claim for student.name@nileuniversity.edu.ng on Casio calculator');
   assert.ok(!cleaned.includes('@'));
   assert.ok(cleaned.includes('[redacted]'));
   assert.ok(cleaned.includes('Casio calculator'));
   assert.equal(sanitizeAuditSummary(''), 'Campus moderation action');
+  assert.equal(sanitizeAuditSummary('=HYPERLINK("bad")'), 'HYPERLINK("bad")');
+  assert.equal(sanitizeAuditSummary('\n+SUM(A1)'), 'SUM(A1)');
+  assert.equal(sanitizeAuditSummary('-12345'), '12345');
   assert.equal(sanitizeAuditSummary('a'.repeat(300)).length, 240);
 });
 

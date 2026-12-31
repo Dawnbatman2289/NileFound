@@ -46,6 +46,8 @@ export function subscribeToRealtimeNotifications(
             createdAt: toIsoString(d.createdAt),
             itemId: d.itemId || undefined,
             claimId: d.claimId || undefined,
+            sourceItemId: d.sourceItemId || undefined,
+            itemTitle: d.itemTitle || undefined,
           };
         });
         onSuccess(notifications);

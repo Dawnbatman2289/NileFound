@@ -7,8 +7,20 @@
 
 import { Timestamp, QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
 import { db } from '../../lib/firebase.ts';
-import { CampusItem, ClaimRecord, UserRole, CampusNotification } from '../../types/index.ts';
+import {
+  CampusAuditCounts,
+  CampusItem,
+  CampusNotification,
+  CampusStats,
+  ClaimRecord,
+  HoldingLocation,
+  IntakeChannel,
+  ItemIntakeRecord,
+  UserRole,
+} from '../../types/index.ts';
 import { ITEM_EXPIRY_DAYS } from '../../config/catalog.ts';
+
+export type { CampusAuditCounts, CampusStats, ItemIntakeRecord };
 
 export const ITEMS = 'items';
 export const CLAIMS = 'claims';
@@ -17,6 +29,8 @@ export const ROLES = 'roles';
 export const ADMINS = 'admins';
 export const STAFF_INVITES = 'staffInvites';
 export const NOTIFICATIONS = 'notifications';
+export const AUDIT_LOGS = 'auditLogs';
+export const STATS = 'stats';
 
 export const EXPIRY_MS = ITEM_EXPIRY_DAYS * 24 * 60 * 60 * 1000;
 export const ITEMS_PAGE_SIZE = 25;
@@ -75,16 +89,6 @@ export interface RolesPage {
   nextRolesCursor?: QueryDocumentSnapshot<DocumentData>;
   nextInvitesCursor?: QueryDocumentSnapshot<DocumentData>;
   hasMore: boolean;
-}
-
-export interface CampusAuditCounts {
-  totalItems: number;
-  totalFound: number;
-  foundReturned: number;
-  totalReturned: number;
-  custodyCount: number;
-  awaitingCustodyCount: number;
-  pendingClaimsCount: number;
 }
 
 export const NOTIF_TEMPLATES: Record<CampusNotification['type'], { title: string; message: string }> = {
@@ -168,7 +172,7 @@ export function mapDocToCampusItem(docSnap: QueryDocumentSnapshot<DocumentData>)
     dateLostOrFound: d.dateLostOrFound || createdAt,
     status: storedStatus,
     persistedStatus: storedStatus,
-    holdingLocation: d.holdingLocation || 'finder_holding',
+    holdingLocation: (d.holdingLocation || 'finder_holding') as HoldingLocation,
     custodyStatus: d.custodyStatus === 'awaiting_dropoff' || d.custodyStatus === 'confirmed' ? d.custodyStatus : undefined,
     thumbUrl: isStudentId ? undefined : (d.thumbUrl || undefined),
     imageUrl: isStudentId ? undefined : (d.imageUrl || undefined),
@@ -183,6 +187,12 @@ export function mapDocToCampusItem(docSnap: QueryDocumentSnapshot<DocumentData>)
         : undefined,
     isSensitiveId: d.isSensitiveId || isStudentId,
     verificationQuestion: d.verificationQuestion || undefined,
+    refCode: typeof d.refCode === 'string' && d.refCode.trim() ? d.refCode : undefined,
+    intakeChannel: typeof d.intakeChannel === 'string' && d.intakeChannel.trim()
+      ? (d.intakeChannel as IntakeChannel)
+      : undefined,
+    brand: typeof d.brand === 'string' && d.brand.trim() ? d.brand : undefined,
+    color: typeof d.color === 'string' && d.color.trim() ? d.color : undefined,
     reportedByEmailDomain: 'nileuniversity.edu.ng',
     authorId: d.authorId || undefined,
     createdAt,
@@ -204,6 +214,32 @@ export function mapDocToClaimRecord(docSnap: QueryDocumentSnapshot<DocumentData>
     resubmitted: Boolean(d.resubmitted),
     claimantId: d.claimantId || undefined,
     finderId: d.finderId || undefined,
+    holdingLocation: typeof d.holdingLocation === 'string' && d.holdingLocation
+      ? (d.holdingLocation as HoldingLocation)
+      : undefined,
     createdAt: toIsoString(d.createdAt),
+  };
+}
+
+export function mapDocToItemIntake(d: DocumentData): ItemIntakeRecord {
+  return {
+    loggedByUid: String(d.loggedByUid || ''),
+    shelfBin: typeof d.shelfBin === 'string' && d.shelfBin ? d.shelfBin : undefined,
+    intakeAt: d.intakeAt ? toIsoString(d.intakeAt) : undefined,
+    finderName: typeof d.finderName === 'string' && d.finderName ? d.finderName : undefined,
+    finderContact: typeof d.finderContact === 'string' && d.finderContact ? d.finderContact : undefined,
+    finderAnonymous: typeof d.finderAnonymous === 'boolean' ? d.finderAnonymous : undefined,
+    ownerName: typeof d.ownerName === 'string' && d.ownerName ? d.ownerName : undefined,
+    ownerMatricOrStaffId: typeof d.ownerMatricOrStaffId === 'string' && d.ownerMatricOrStaffId ? d.ownerMatricOrStaffId : undefined,
+    ownerContact: typeof d.ownerContact === 'string' && d.ownerContact ? d.ownerContact : undefined,
+    staffNotes: typeof d.staffNotes === 'string' && d.staffNotes ? d.staffNotes : undefined,
+    handoverMethod: typeof d.handoverMethod === 'string' && d.handoverMethod
+      ? (d.handoverMethod as ItemIntakeRecord['handoverMethod'])
+      : undefined,
+    collectorName: typeof d.collectorName === 'string' && d.collectorName ? d.collectorName : undefined,
+    collectorIdRef: typeof d.collectorIdRef === 'string' && d.collectorIdRef ? d.collectorIdRef : undefined,
+    handedOverByUid: typeof d.handedOverByUid === 'string' && d.handedOverByUid ? d.handedOverByUid : undefined,
+    handedOverAt: d.handedOverAt ? toIsoString(d.handedOverAt) : undefined,
+    updatedAt: d.updatedAt ? toIsoString(d.updatedAt) : new Date().toISOString(),
   };
 }

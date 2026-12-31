@@ -33,7 +33,12 @@ test('resolveDefaultHoldingLocation enforces main gate custody for found student
   assert.equal(resolveDefaultHoldingLocation('found', 'keys', 'security'), 'security_main_gate');
 });
 
-test('all officer intake presets are free of PII patterns', () => {
+test('all officer intake presets include both found and lost items and are free of PII patterns', () => {
+  const hasFound = OFFICER_INTAKE_PRESETS.some((p) => p.type === 'found');
+  const hasLost = OFFICER_INTAKE_PRESETS.some((p) => p.type === 'lost');
+  assert.equal(hasFound, true);
+  assert.equal(hasLost, true);
+
   for (const preset of OFFICER_INTAKE_PRESETS) {
     assert.equal(detectPii(preset.title).hasPii, false, `Preset title flagged: ${preset.id}`);
     assert.equal(detectPii(preset.descriptionHint).hasPii, false, `Preset description flagged: ${preset.id}`);
@@ -41,4 +46,17 @@ test('all officer intake presets are free of PII patterns', () => {
       assert.equal(detectPii(preset.verificationQuestion).hasPii, false, `Preset question flagged: ${preset.id}`);
     }
   }
+});
+
+test('generateRefCode produces Firestore-safe NF-YYYY-XXXX codes deterministically and randomly', async () => {
+  const { generateRefCode } = await import('./reportPresets.ts');
+  const fixedDate = new Date('2026-12-31T10:00:00Z');
+  const seededA = generateRefCode(fixedDate, 'item-abc');
+  const seededB = generateRefCode(fixedDate, 'item-abc');
+  assert.equal(seededA, seededB);
+  assert.match(seededA, /^NF-2026-[A-Z0-9]{4}$/);
+  assert.ok(seededA.length <= 24);
+
+  const randomCode = generateRefCode(fixedDate);
+  assert.match(randomCode, /^NF-2026-[A-Z0-9]{4}$/);
 });

@@ -15,7 +15,15 @@ export interface UploadedItemPhotos {
   uploadedPaths: string[];
 }
 
-const PHOTO_SLOT_NAMES = ['photo.jpg', 'photo_1.jpg', 'photo_2.jpg'] as const;
+const PHOTO_SLOT_BASES = ['photo', 'photo_1', 'photo_2'] as const;
+const CLEANUP_EXTS = ['jpg', 'webp', 'png'] as const;
+
+function resolveUploadExt(mimeType: string): 'jpg' | 'png' | 'webp' {
+  const lower = mimeType.toLowerCase();
+  if (lower === 'image/webp') return 'webp';
+  if (lower === 'image/png') return 'png';
+  return 'jpg';
+}
 
 function isObjectNotFoundError(error: unknown): boolean {
   const code =
@@ -61,11 +69,6 @@ export async function uploadItemPhotosToStorage(params: {
   }
 
   const storage = getStorage(app);
-  const metadata = {
-    contentType: 'image/jpeg',
-    cacheControl: 'private, max-age=3600',
-    customMetadata: { authorId },
-  };
   const uploadedPaths: string[] = [];
 
   try {
@@ -73,10 +76,16 @@ export async function uploadItemPhotosToStorage(params: {
     let thumbUrl: string | undefined;
 
     for (let i = 0; i < filesToUpload.length; i += 1) {
-      const slotName = PHOTO_SLOT_NAMES[i];
+      const file = filesToUpload[i];
+      const contentType = file.type || 'image/jpeg';
+      const slotName = `${PHOTO_SLOT_BASES[i]}.${resolveUploadExt(contentType)}`;
       const photoPath = `items/${authorId}/${itemId}/${slotName}`;
       const photoRef = ref(storage, photoPath);
-      await uploadBytes(photoRef, filesToUpload[i], metadata);
+      await uploadBytes(photoRef, file, {
+        contentType,
+        cacheControl: 'private, max-age=604800',
+        customMetadata: { authorId },
+      });
       uploadedPaths.push(photoPath);
       imageUrls.push(await getDownloadURL(photoRef));
     }
@@ -84,9 +93,14 @@ export async function uploadItemPhotosToStorage(params: {
     const imageUrl = imageUrls[0];
 
     if (thumbFile) {
-      const thumbPath = `items/${authorId}/${itemId}/thumb.jpg`;
+      const thumbContentType = thumbFile.type || 'image/jpeg';
+      const thumbPath = `items/${authorId}/${itemId}/thumb.${resolveUploadExt(thumbContentType)}`;
       const thumbRef = ref(storage, thumbPath);
-      await uploadBytes(thumbRef, thumbFile, metadata);
+      await uploadBytes(thumbRef, thumbFile, {
+        contentType: thumbContentType,
+        cacheControl: 'private, max-age=604800',
+        customMetadata: { authorId },
+      });
       uploadedPaths.push(thumbPath);
       thumbUrl = await getDownloadURL(thumbRef);
     } else if (imageUrl) {
@@ -139,8 +153,10 @@ export async function deleteItemPhotosFromStorage(itemId: string, authorId?: str
   const paths = [
     ...(authorId
       ? [
-          ...PHOTO_SLOT_NAMES.map((name) => `items/${authorId}/${itemId}/${name}`),
-          `items/${authorId}/${itemId}/thumb.jpg`,
+          ...PHOTO_SLOT_BASES.flatMap((base) =>
+            CLEANUP_EXTS.map((ext) => `items/${authorId}/${itemId}/${base}.${ext}`)
+          ),
+          ...CLEANUP_EXTS.map((ext) => `items/${authorId}/${itemId}/thumb.${ext}`),
         ]
       : []),
     `items/${itemId}/photo.jpg`,

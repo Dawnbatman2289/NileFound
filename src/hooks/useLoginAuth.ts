@@ -184,7 +184,10 @@ export function useLoginAuth({
         }
         await completeVerifiedAuth(result.user);
       })
-      .catch((err) => reportError('Google redirect sign-in check failed', err));
+      .catch((err) => {
+        reportError('Google redirect sign-in check failed', err);
+        if (active) setErrorMessage(friendlyAuthError(err));
+      });
 
     return () => {
       active = false;
@@ -290,9 +293,11 @@ export function useLoginAuth({
           return;
         }
         setShowInbox(true);
-        await sendEmailVerification(result.user)
-          .then(() => startResendCooldown(60))
-          .catch((err) => reportError('Send verification email failed', err));
+        if (cooldown === 0) {
+          await sendEmailVerification(result.user)
+            .then(() => startResendCooldown(60))
+            .catch((err) => reportError('Send verification email failed', err));
+        }
         setSuccessMessage('Verify your email first, or sign in with Google if your institution uses Gmail.');
         return;
       }

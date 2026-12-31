@@ -119,11 +119,68 @@ async function decodeImageOnce(file: File): Promise<DecodedImageHandle> {
   }
 }
 
-async function renderCanvasToJpegBlob(
+let cachedPreferredMime: 'image/webp' | 'image/jpeg' | null = null;
+
+async function encodeCanvasBlob(
+  canvas: HTMLCanvasElement,
+  mime: 'image/webp' | 'image/jpeg',
+  quality: number
+): Promise<Blob> {
+  return await new Promise<Blob>((resolve, reject) => {
+    if (typeof canvas.toBlob === 'function') {
+      canvas.toBlob(
+        (blob) => {
+          if (blob && blob.size > 0) {
+            resolve(blob);
+            return;
+          }
+          reject(new Error(`Could not encode image to ${mime}.`));
+        },
+        mime,
+        quality
+      );
+      return;
+    }
+    const dataUrl = canvas.toDataURL(mime, quality);
+    const base64 = dataUrl.split(',')[1] || '';
+    if (!base64) {
+      reject(new Error(`Could not encode image to ${mime}.`));
+      return;
+    }
+    const headerMime = dataUrl.startsWith('data:image/webp;') ? 'image/webp' : 'image/jpeg';
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    resolve(new Blob([bytes], { type: headerMime }));
+  });
+}
+
+async function resolvePreferredImageMime(): Promise<'image/webp' | 'image/jpeg'> {
+  if (cachedPreferredMime) return cachedPreferredMime;
+  if (typeof document === 'undefined') return 'image/jpeg';
+  const probe = document.createElement('canvas');
+  probe.width = 4;
+  probe.height = 4;
+  try {
+    const blob = await encodeCanvasBlob(probe, 'image/webp', 0.72);
+    cachedPreferredMime = blob.type === 'image/webp' ? 'image/webp' : 'image/jpeg';
+  } catch {
+    cachedPreferredMime = 'image/jpeg';
+  } finally {
+    probe.width = 0;
+    probe.height = 0;
+  }
+  return cachedPreferredMime;
+}
+
+async function renderCanvasToEncodedBlob(
   source: CanvasImageSource,
   targetWidth: number,
   targetHeight: number,
-  quality: number
+  quality: number,
+  mime: 'image/webp' | 'image/jpeg' = 'image/jpeg'
 ): Promise<Blob> {
   const canvas = document.createElement('canvas');
   canvas.width = targetWidth;
@@ -137,37 +194,64 @@ async function renderCanvasToJpegBlob(
     ctx.fillRect(0, 0, targetWidth, targetHeight);
     ctx.drawImage(source, 0, 0, targetWidth, targetHeight);
 
-    return await new Promise<Blob>((resolve, reject) => {
-      if (typeof canvas.toBlob === 'function') {
-        canvas.toBlob(
-          (blob) => {
-            if (blob && blob.size > 0) {
-              resolve(blob);
-              return;
-            }
-            reject(new Error('Could not encode image to JPEG.'));
-          },
-          'image/jpeg',
-          quality
-        );
-        return;
-      }
-      const dataUrl = canvas.toDataURL('image/jpeg', quality);
-      const base64 = dataUrl.split(',')[1] || '';
-      if (!base64) {
-        reject(new Error('Could not encode image to JPEG.'));
-        return;
-      }
-      const binary = atob(base64);
-      const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i += 1) {
-        bytes[i] = binary.charCodeAt(i);
-      }
-      resolve(new Blob([bytes], { type: 'image/jpeg' }));
-    });
+    const blob = await encodeCanvasBlob(canvas, mime, quality);
+    if (mime === 'image/webp' && blob.type !== 'image/webp') {
+      return await encodeCanvasBlob(canvas, 'image/jpeg', quality);
+    }
+    return blob;
   } finally {
     canvas.width = 0;
     canvas.height = 0;
+  }
+}
+
+async function renderCanvasToJpegBlob(
+  source: CanvasImageSource,
+  targetWidth: number,
+  targetHeight: number,
+  quality: number
+): Promise<Blob> {
+  return renderCanvasToEncodedBlob(source, targetWidth, targetHeight, quality, 'image/jpeg');
+}
+
+function extensionForMime(mime: string): 'webp' | 'jpg' {
+  return mime === 'image/webp' ? 'webp' : 'jpg';
+}
+
+/** Rotates an image file 90 degrees clockwise and returns a freshly encoded File. */
+export async function rotateImageFile90(file: File): Promise<File> {
+  if (!isSupportedImageFile(file)) {
+    throw new Error('Choose a JPEG, PNG, or WebP photo under 5MB.');
+  }
+  const decoded = await decodeImageOnce(file);
+  try {
+    const { width, height } = calculateScaledDimensions(decoded.width, decoded.height, MAX_CANVAS_BOUND);
+    const canvas = document.createElement('canvas');
+    // Swap canvas dimensions for 90-degree rotation.
+    canvas.width = height;
+    canvas.height = width;
+    try {
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        throw new Error('Could not initialize image rotation on this browser.');
+      }
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate(Math.PI / 2);
+      ctx.drawImage(decoded.source, -width / 2, -height / 2, width, height);
+
+      const targetMime = await resolvePreferredImageMime();
+      const blob = await encodeCanvasBlob(canvas, targetMime, 0.78);
+      const finalMime = blob.type === 'image/webp' ? 'image/webp' : 'image/jpeg';
+      const baseName = file.name.replace(/\.[^.]+$/, '') || 'photo';
+      return new File([blob], `${baseName}.${extensionForMime(finalMime)}`, { type: finalMime });
+    } finally {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+  } finally {
+    decoded.release();
   }
 }
 
@@ -183,7 +267,10 @@ export async function compressImageFile(
 
   onProgress?.(10);
   const originalSizeKb = Math.round(file.size / 1024);
-  const decoded = await decodeImageOnce(file);
+  const [decoded, preferredMime] = await Promise.all([
+    decodeImageOnce(file),
+    resolvePreferredImageMime(),
+  ]);
 
   try {
     if (decoded.width <= 0 || decoded.height <= 0) {
@@ -202,7 +289,13 @@ export async function compressImageFile(
     let fullBlob: Blob | null = null;
     for (const attempt of fullAttempts) {
       const { width, height } = calculateScaledDimensions(decoded.width, decoded.height, attempt.maxDim);
-      const candidate = await renderCanvasToJpegBlob(decoded.source, width, height, attempt.quality);
+      const candidate = await renderCanvasToEncodedBlob(
+        decoded.source,
+        width,
+        height,
+        attempt.quality,
+        preferredMime
+      );
       fullBlob = candidate;
       if (candidate.size <= MAX_STORAGE_PHOTO_BYTES) {
         break;
@@ -217,8 +310,9 @@ export async function compressImageFile(
     onProgress?.(65);
     await yieldToMainThread();
 
+    const fullMime = fullBlob.type === 'image/webp' ? 'image/webp' : 'image/jpeg';
     const baseName = file.name.replace(/\.[^.]+$/, '') || 'photo';
-    const compressedFile = new File([fullBlob], `${baseName}.jpg`, { type: 'image/jpeg' });
+    const compressedFile = new File([fullBlob], `${baseName}.${extensionForMime(fullMime)}`, { type: fullMime });
 
     const thumbAttempts = [
       { maxDim: 320, quality: 0.56 },
@@ -227,7 +321,13 @@ export async function compressImageFile(
     let thumbBlob: Blob | null = null;
     for (const attempt of thumbAttempts) {
       const { width, height } = calculateScaledDimensions(decoded.width, decoded.height, attempt.maxDim);
-      const candidate = await renderCanvasToJpegBlob(decoded.source, width, height, attempt.quality);
+      const candidate = await renderCanvasToEncodedBlob(
+        decoded.source,
+        width,
+        height,
+        attempt.quality,
+        fullMime
+      );
       thumbBlob = candidate;
       if (candidate.size <= MAX_STORAGE_THUMB_BYTES) {
         break;
@@ -239,7 +339,8 @@ export async function compressImageFile(
       throw new Error('Could not generate a compact feed thumbnail. Try a simpler image.');
     }
 
-    const thumbFile = new File([thumbBlob], `${baseName}-thumb.jpg`, { type: 'image/jpeg' });
+    const thumbMime = thumbBlob.type === 'image/webp' ? 'image/webp' : 'image/jpeg';
+    const thumbFile = new File([thumbBlob], `${baseName}-thumb.${extensionForMime(thumbMime)}`, { type: thumbMime });
     const previewUrl = URL.createObjectURL(compressedFile);
     onProgress?.(100);
 

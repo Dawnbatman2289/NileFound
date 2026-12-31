@@ -16,7 +16,7 @@ test('detectPii catches matric numbers in various formats', () => {
   assert.equal(detectPii('Casio FX-991EX calculator').hasPii, false);
 });
 
-test('detectPii catches Nigerian phone numbers', () => {
+test('detectPii catches Nigerian phone numbers including grouped formats', () => {
   const res = detectPii('Call me at 08012345678 if found');
   assert.equal(res.hasPii, true);
   assert.equal(res.type, 'phone');
@@ -24,7 +24,22 @@ test('detectPii catches Nigerian phone numbers', () => {
   assert.equal(detectPii('Reach me on +2348031234567').hasPii, true);
   assert.equal(detectPii('Reach me on 2348031234567').hasPii, true);
   assert.equal(detectPii('0909-876-5432 or WhatsApp me').hasPii, true);
+  assert.equal(detectPii('080 3123 4567 call me').hasPii, true);
+  assert.equal(detectPii('0803 123 45 67 whatsapp').hasPii, true);
+  assert.equal(detectPii('+234 803 123 4567').hasPii, true);
+  assert.equal(detectPii('+234 80 3123 4567').hasPii, true);
   assert.equal(detectPii('Found at gate around 2:30pm').hasPii, false);
+});
+
+test('scrubPiiText redacts emails, grouped phones, and matric numbers', async () => {
+  const { scrubPiiText } = await import('./piiDetector.ts');
+  const scrubbed = scrubPiiText('Call 0803 123 45 67, email user@nileuniversity.edu.ng, matric 23/ENG/0192');
+  assert.ok(!scrubbed.includes('0803 123 45 67'));
+  assert.ok(!scrubbed.includes('user@nileuniversity.edu.ng'));
+  assert.ok(!scrubbed.includes('23/ENG/0192'));
+  assert.ok(scrubbed.includes('[redacted-phone]'));
+  assert.ok(scrubbed.includes('[redacted-email]'));
+  assert.ok(scrubbed.includes('[redacted-matric]'));
 });
 
 test('detectPii catches email addresses', () => {

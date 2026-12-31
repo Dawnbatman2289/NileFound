@@ -51,8 +51,17 @@ test('resolveChatSenderRole and canOpenClaimChat follow claim relationship rules
 
   assert.equal(canOpenClaimChat(claim, { id: 'u-other', role: 'student' }, 'finder_holding'), false);
   assert.equal(canOpenClaimChat(claim, { id: 'u-sec', role: 'security' }, 'finder_holding'), false);
+  assert.equal(canOpenClaimChat(claim, { id: 'u-sec', role: 'security' }, undefined), false);
   assert.equal(canOpenClaimChat(claim, { id: 'u-sec', role: 'security' }, 'security_main_gate'), true);
+  assert.equal(canOpenClaimChat(claim, { id: 'u-admin', role: 'admin', isAdmin: true }, undefined), true);
   assert.equal(canOpenClaimChat(claim, { id: 'u-finder', role: 'student' }, 'finder_holding'), true);
+});
+
+test('QUICK_HANDOVER_PROMPTS avoids unverified hardcoded desk hours', async () => {
+  const { QUICK_HANDOVER_PROMPTS } = await import('./chat.ts');
+  for (const prompt of QUICK_HANDOVER_PROMPTS.Staff) {
+    assert.ok(!prompt.includes('08:00'), `unverified desk hours leaked: ${prompt}`);
+  }
 });
 
 test('resolveChatNotificationRecipient and shouldSendChatNotification prevent self-notify and spam', () => {

@@ -42,3 +42,11 @@ test('onboarding steps and latest release notes are well-formed, PII-free, and f
     assert.ok(!item.howToUse.includes('—'));
   }
 });
+
+test('resolveSafeFeedbackUrl enforces https:// protocol and falls back safely', async () => {
+  const { resolveSafeFeedbackUrl } = await import('../config/whatsNew.ts');
+  assert.equal(resolveSafeFeedbackUrl('https://forms.example.com/feedback'), 'https://forms.example.com/feedback');
+  assert.ok(resolveSafeFeedbackUrl('javascript:alert(1)').startsWith('https://github.com/'));
+  assert.ok(resolveSafeFeedbackUrl('http://insecure.example.com/form').startsWith('https://github.com/'));
+  assert.ok(resolveSafeFeedbackUrl('').startsWith('https://github.com/'));
+});

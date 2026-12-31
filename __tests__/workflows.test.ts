@@ -81,6 +81,9 @@ test('CSV export neutralizes formula injection and quotes fields', () => {
   assert.equal(sanitizeCsvCell('=HYPERLINK("https://attacker")'), '"\'=HYPERLINK(""https://attacker"")"');
   assert.equal(sanitizeCsvCell('\t=SUM(A1:A2)'), '"\'\t=SUM(A1:A2)"');
   assert.equal(sanitizeCsvCell('\r=SUM(A1:A2)'), '"\'\r=SUM(A1:A2)"');
+  assert.equal(sanitizeCsvCell('\n=SUM(A1:A2)'), '"\'\n=SUM(A1:A2)"');
+  assert.equal(sanitizeCsvCell('   =CMD()'), '"\'   =CMD()"');
+  assert.equal(sanitizeCsvCell('hello\n=SUM(1,2)'), '"\'hello\n=SUM(1,2)"');
   assert.equal(sanitizeCsvCell('Nile Main Library'), '"Nile Main Library"');
 });
 

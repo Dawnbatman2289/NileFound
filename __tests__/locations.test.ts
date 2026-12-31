@@ -165,3 +165,105 @@ test('demo items use listed campus locations so Other-places filtering is accura
     assert.ok(isListedLocation(demoItem.location), `unlisted demo location: ${demoItem.location}`);
   }
 });
+
+test('campus location aliases deduplicate Block A/B/C and Victoria Falls while isolating off-campus Asokoro', () => {
+  assert.equal(calculateLocationProximity('Block A', 'Niger House'), 1.0);
+  assert.equal(calculateLocationProximity('Block B', 'Volta Building (Health Sciences)'), 1.0);
+  assert.equal(calculateLocationProximity('Block C', 'Nile House (Admin)'), 1.0);
+  assert.equal(calculateLocationProximity('Victoria Estate Hostels', 'Victoria Falls Estate'), 1.0);
+  assert.equal(calculateLocationProximity('Asokoro Hostel', 'Moat Haven Estate'), 0.0);
+  assert.equal(calculateLocationProximity('Asokoro Hostel', 'Zambezi Hostel'), 0.0);
+  assert.equal(calculateLocationProximity('Male Hostel Block A', 'Niger House'), 0.0);
+});
+
+test('CAMPUS_LOCATIONS has zero id/value/alias collisions and valid lengths', async () => {
+  const { CAMPUS_LOCATIONS, HOLDING_LOCATION_META } = await import('../src/config/locations.ts');
+  const ids = new Set<string>();
+  const keyToId = new Map<string, string>();
+  const normalize = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+
+  for (const entry of CAMPUS_LOCATIONS) {
+    assert.ok(!ids.has(entry.id), `duplicate id: ${entry.id}`);
+    ids.add(entry.id);
+    assert.ok(entry.value.length >= 2 && entry.value.length <= MAX_CUSTOM_LOCATION_LENGTH, `bad value length: ${entry.value}`);
+    assert.ok(entry.label.length >= 2 && entry.label.length <= MAX_CUSTOM_LOCATION_LENGTH, `bad label length: ${entry.label}`);
+    assert.ok(!entry.value.includes('4,500-Seat Multipurpose Hall'));
+
+    for (const candidate of [entry.value, ...entry.aliases]) {
+      const key = normalize(candidate);
+      const existingOwner = keyToId.get(key);
+      assert.ok(!existingOwner || existingOwner === entry.id, `collision on "${candidate}" between ${existingOwner} and ${entry.id}`);
+      keyToId.set(key, entry.id);
+    }
+  }
+
+  const offCampusGroup = NILE_LOCATION_GROUPS.find((g) => g.label === 'Off-campus residences');
+  assert.ok(offCampusGroup);
+  assert.ok(offCampusGroup.locations.includes('Asokoro Hostel'));
+
+  for (const desk of ['finder_holding', 'security_main_gate', 'student_affairs_office', 'faculty_officer', 'library_desk'] as const) {
+    const meta = HOLDING_LOCATION_META[desk];
+    assert.ok(meta.label.length >= 4);
+    assert.ok(meta.shortLabel.length >= 4);
+    assert.ok(!meta.buildingHint.includes('08:00'));
+    assert.ok(!meta.buildingHint.toLowerCase().includes('nile house'));
+  }
+});
+
+test('feed filters support alias matching, location keyword search, refCode search, and sorting', () => {
+  const olderDesk = item('Block A', {
+    id: 'a-1',
+    refCode: 'NF-2026-AB12',
+    holdingLocation: 'security_main_gate',
+    category: 'calculator',
+    createdAt: '2026-12-01T10:00:00Z',
+    dateLostOrFound: '2026-12-01',
+  });
+  const libraryItem = item('Nile Main Library', {
+    id: 'l-1',
+    holdingLocation: 'finder_holding',
+    category: 'student_id',
+    createdAt: '2026-12-02T10:00:00Z',
+    dateLostOrFound: '2026-12-02',
+  });
+  const cafeItem = item('Bamboo Food Court', {
+    id: 'c-1',
+    holdingLocation: 'finder_holding',
+    category: 'water_bottle',
+    createdAt: '2026-12-03T10:00:00Z',
+    dateLostOrFound: '2026-12-03',
+  });
+
+  // Alias filter: selecting Niger House matches legacy Block A report
+  assert.deepEqual(
+    filterCampusItems([olderDesk, libraryItem, cafeItem], { location: 'Niger House' }).map((i) => i.id),
+    ['a-1']
+  );
+  // Keyword search via getLocationSearchText
+  assert.deepEqual(
+    filterCampusItems([olderDesk, libraryItem, cafeItem], { searchTerm: 'dot cafe' }).map((i) => i.id),
+    ['c-1']
+  );
+  assert.deepEqual(
+    filterCampusItems([olderDesk, libraryItem, cafeItem], { searchTerm: 'karodia' }).map((i) => i.id),
+    ['l-1']
+  );
+  // refCode search
+  assert.deepEqual(
+    filterCampusItems([olderDesk, libraryItem, cafeItem], { searchTerm: 'nf-2026-ab12' }).map((i) => i.id),
+    ['a-1']
+  );
+  // Sorting
+  assert.deepEqual(
+    filterCampusItems([olderDesk, libraryItem, cafeItem], { sortBy: 'desk_first' }).map((i) => i.id),
+    ['a-1', 'c-1', 'l-1']
+  );
+  assert.deepEqual(
+    filterCampusItems([olderDesk, libraryItem, cafeItem], { sortBy: 'urgent' }).map((i) => i.id),
+    ['l-1', 'c-1', 'a-1']
+  );
+  assert.deepEqual(
+    filterCampusItems([olderDesk, libraryItem, cafeItem], { sortBy: 'newest' }).map((i) => i.id),
+    ['c-1', 'l-1', 'a-1']
+  );
+});

@@ -24,7 +24,7 @@ export const QUICK_HANDOVER_PROMPTS: Record<'Finder' | 'Claimant' | 'Staff', str
   Staff: [
     'Your item is ready for collection at the desk.',
     'Please bring your Nile student ID card for handover.',
-    'Desk hours today are 08:00 to 16:00 WAT.',
+    'Please confirm current desk hours before coming.',
   ],
 };
 
@@ -97,7 +97,7 @@ export function canOpenClaimChat(
   if (!currentUser) return false;
   if (claim.claimantId === currentUser.id || claim.finderId === currentUser.id) return true;
   if (currentUser.role === 'admin' || currentUser.isAdmin) return true;
-  if (currentUser.role === 'security' && holdingLocation !== 'finder_holding') return true;
+  if (currentUser.role === 'security' && Boolean(holdingLocation && holdingLocation !== 'finder_holding')) return true;
   return false;
 }
 

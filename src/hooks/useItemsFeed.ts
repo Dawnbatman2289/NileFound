@@ -7,10 +7,9 @@
 
 import React, { useReducer, useEffect, useCallback, useMemo, useRef } from 'react';
 import type { QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
-import { CampusItem, User } from '../types/index.ts';
+import { CampusItem, HandoverMethod, IntakeChannel, User } from '../types/index.ts';
 import { ITEM_EXPIRY_DAYS } from '../config/catalog.ts';
 import {
-  canUserModerate,
   expireOldItems,
   findItemsNeedingExpiryPersistence,
   markItemsPersistedExpired,
@@ -190,10 +189,11 @@ export function useItemsFeed({
     }
   }, [isDemoMode, state.isLoadingMoreItems, state.hasMoreItems, state.itemsCursor]);
 
-  const handleLoadAllItems = useCallback(async (): Promise<CampusItem[] | null> => {
+  const handleLoadAllItems = useCallback(async (maxPages = 6): Promise<CampusItem[] | null> => {
     const baseItems = mergedItemsRef.current;
     if (isDemoMode || !state.hasMoreItems || !state.itemsCursor) return baseItems;
     if (state.isLoadingMoreItems) return null;
+    const safeMaxPages = Math.max(1, Math.min(maxPages, 25));
     dispatch({ type: 'START_LOAD_MORE' });
     try {
       const { fetchItemsPage } = await import('../services/firestore/items.ts');
@@ -201,7 +201,7 @@ export function useItemsFeed({
       let more = true;
       let pages = 0;
       const accumulated: CampusItem[] = [];
-      while (more && cursor && pages < 25) {
+      while (more && cursor && pages < safeMaxPages) {
         const page = await fetchItemsPage(cursor);
         accumulated.push(...page.items);
         cursor = page.nextCursor;
@@ -336,7 +336,7 @@ export function useItemsFeed({
                   summary: `Marked item "${target?.title || itemId}" as returned.`,
                 })
               )
-              .catch(() => {});
+              .catch((err) => reportError('Audit log item_returned failed', err));
           }
           if (target?.authorId) {
             dispatchNotification({
@@ -374,6 +374,7 @@ export function useItemsFeed({
           import('../services/firestore/auditLogs.ts')
             .then(({ recordAuditLog }) =>
               recordAuditLog({
+                logId: `custody_confirmed_${itemId}`,
                 action: 'custody_confirmed',
                 actorRole,
                 targetType: 'item',
@@ -381,7 +382,7 @@ export function useItemsFeed({
                 summary: `Confirmed physical desk custody for "${target?.title || itemId}".`,
               })
             )
-            .catch(() => {});
+            .catch((err) => reportError('Audit log custody_confirmed failed', err));
         }
         if (target?.authorId && target.authorId !== fromUid) {
           dispatchNotification({
@@ -408,10 +409,11 @@ export function useItemsFeed({
       try {
         const target = mergedItemsRef.current.find((i) => i.id === itemId);
         const actorRole = resolveAuditActorRole(currentUserRef.current);
+        const isFullAdmin = currentUserRef.current?.role === 'admin' || currentUserRef.current?.isAdmin === true;
         if (!isDemoMode) {
           const { deleteItemFromFirestore } = await import('../services/firestore/items.ts');
           await deleteItemFromFirestore(itemId, {
-            isAdmin: canUserModerate(currentUserRef.current),
+            isAdmin: isFullAdmin,
             item: target,
             auditLog: {
               actorRole,
@@ -432,7 +434,16 @@ export function useItemsFeed({
     [isDemoMode, setItems, setOlderItems, onItemDeleted]
   );
 
-  const handleExpireOldItems = useCallback(async (): Promise<boolean> => {
+  const countExpirableItems = useCallback((): number => {
+    const nextItems = expireOldItems(state.items, ITEM_EXPIRY_DAYS);
+    const nextOlder = expireOldItems(state.olderItems, ITEM_EXPIRY_DAYS);
+    return (
+      findItemsNeedingExpiryPersistence(state.items, nextItems).length +
+      findItemsNeedingExpiryPersistence(state.olderItems, nextOlder).length
+    );
+  }, [state.items, state.olderItems]);
+
+  const handleExpireOldItemsWithCount = useCallback(async (): Promise<{ ok: boolean; expiredCount: number }> => {
     try {
       const nextItems = expireOldItems(state.items, ITEM_EXPIRY_DAYS);
       const nextOlder = expireOldItems(state.olderItems, ITEM_EXPIRY_DAYS);
@@ -441,18 +452,165 @@ export function useItemsFeed({
         ...findItemsNeedingExpiryPersistence(state.olderItems, nextOlder),
       ];
       if (!isDemoMode && expiredIds.length > 0) {
-        const { expireItemsInFirestore } = await import('../services/firestore/items.ts');
-        await expireItemsInFirestore(expiredIds);
+        const actorRole = resolveAuditActorRole(currentUserRef.current);
+        const { expireItemsBatchWithAudit } = await import('../services/firestore/items.ts');
+        await expireItemsBatchWithAudit(expiredIds, actorRole);
       }
       const persistedSet = new Set(expiredIds);
       setItems(markItemsPersistedExpired(nextItems, persistedSet));
       setOlderItems(markItemsPersistedExpired(nextOlder, persistedSet));
-      return true;
+      return { ok: true, expiredCount: expiredIds.length };
     } catch (err) {
-      reportError('handleExpireOldItems failed', err);
-      return false;
+      reportError('handleExpireOldItemsWithCount failed', err);
+      return { ok: false, expiredCount: 0 };
     }
   }, [state.items, state.olderItems, isDemoMode, setItems, setOlderItems]);
+
+  const handleExpireOldItems = useCallback(async (): Promise<boolean> => {
+    const result = await handleExpireOldItemsWithCount();
+    return result.ok;
+  }, [handleExpireOldItemsWithCount]);
+
+  const handleOfficerCreateItem = useCallback(
+    async (params: {
+      item: Omit<CampusItem, 'id' | 'status' | 'createdAt'> & { id?: string; createdAt?: string };
+      intake?: import('../services/firestore/intake.ts').OfficerIntakeFields;
+      intakeChannel?: IntakeChannel;
+    }): Promise<CampusItem> => {
+      const activeUser = currentUserRef.current;
+      const actorRole = resolveAuditActorRole(activeUser);
+      const uid = auth.currentUser?.uid || activeUser?.id;
+      const createdAt = params.item.createdAt || new Date().toISOString();
+      const { photoFile, photoFiles, thumbFile, ...cleanBase } = params.item;
+
+      if (isDemoMode) {
+        const demoId = cleanBase.id || `demo-desk-${Date.now()}`;
+        const demoRef = cleanBase.refCode || `NF-${new Date().getUTCFullYear()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+        const files = (photoFiles && photoFiles.length > 0 ? photoFiles : photoFile ? [photoFile] : []).slice(0, 3);
+        let demoImageUrls: string[] = [];
+        let demoThumbUrl = cleanBase.thumbUrl;
+        if (files.length > 0 && cleanBase.category !== 'student_id') {
+          const encoded = await encodePhotosForFirestoreFallback(files, thumbFile);
+          demoImageUrls = encoded.mediaDataUrls;
+          demoThumbUrl = encoded.thumbUrl ?? demoImageUrls[0];
+        }
+        const savedItem: CampusItem = {
+          ...cleanBase,
+          id: demoId,
+          status: 'open',
+          persistedStatus: 'open',
+          custodyStatus: 'confirmed',
+          authorId: uid,
+          refCode: demoRef,
+          intakeChannel: params.intakeChannel ?? cleanBase.intakeChannel ?? 'desk_walkin',
+          imageUrl: demoImageUrls[0] ?? cleanBase.imageUrl,
+          imageUrls: demoImageUrls.length > 0 ? demoImageUrls : undefined,
+          thumbUrl: demoThumbUrl ?? demoImageUrls[0],
+          mediaCount: demoImageUrls.length > 0 ? demoImageUrls.length : undefined,
+          createdAt,
+        };
+        setItems((prev) => [savedItem, ...prev]);
+        onItemSubmitted?.();
+        return savedItem;
+      }
+
+      const { createOfficerItemWithIntake } = await import('../services/firestore/intake.ts');
+      const saved = await createOfficerItemWithIntake({
+        item: params.item,
+        intake: params.intake,
+        actorRole,
+        intakeChannel: params.intakeChannel,
+      });
+      const createdItem: CampusItem = {
+        ...cleanBase,
+        id: saved.id,
+        status: 'open',
+        persistedStatus: 'open',
+        custodyStatus: 'confirmed',
+        authorId: uid,
+        refCode: saved.refCode,
+        intakeChannel: params.intakeChannel ?? cleanBase.intakeChannel ?? 'desk_walkin',
+        imageUrl: saved.imageUrl,
+        imageUrls: saved.imageUrls,
+        thumbUrl: saved.thumbUrl,
+        mediaCount: saved.mediaCount,
+        createdAt,
+      };
+      setItems((prev) => [createdItem, ...prev]);
+      onItemSubmitted?.();
+      return createdItem;
+    },
+    [isDemoMode, setItems, onItemSubmitted]
+  );
+
+  const handleEditDeskItem = useCallback(
+    async (
+      itemId: string,
+      updates: {
+        title?: string;
+        description?: string;
+        location?: string;
+        locationDetails?: string;
+        refCode?: string;
+        brand?: string;
+        color?: string;
+      }
+    ): Promise<void> => {
+      const target = mergedItemsRef.current.find((i) => i.id === itemId);
+      if (isDemoMode) {
+        patchFeedItem(itemId, updates);
+        return;
+      }
+      if (!target) {
+        throw new Error('Could not find item metadata to update.');
+      }
+      const actorRole = resolveAuditActorRole(currentUserRef.current);
+      const { editDeskItemWithAudit } = await import('../services/firestore/intake.ts');
+      const applied = await editDeskItemWithAudit({
+        itemId,
+        actorRole,
+        updates,
+        meta: {
+          type: target.type,
+          category: target.category,
+          prevTitle: target.title,
+          prevLocation: target.location,
+        },
+      });
+      patchFeedItem(itemId, applied);
+    },
+    [isDemoMode, patchFeedItem]
+  );
+
+  const handleDirectHandover = useCallback(
+    async (params: {
+      itemId: string;
+      itemTitle: string;
+      handoverMethod: HandoverMethod;
+      collectorName: string;
+      collectorIdRef?: string;
+      staffNotes?: string;
+    }): Promise<boolean> => {
+      try {
+        const actorRole = resolveAuditActorRole(currentUserRef.current);
+        if (!isDemoMode) {
+          const { recordDirectHandover } = await import('../services/firestore/intake.ts');
+          await recordDirectHandover({ ...params, actorRole });
+        }
+        patchFeedItem(params.itemId, {
+          status: 'returned',
+          persistedStatus: 'returned',
+          custodyStatus: 'confirmed',
+        });
+        return true;
+      } catch (err) {
+        reportError('handleDirectHandover failed', err);
+        dispatch({ type: 'SET_ERROR', error: err instanceof Error ? err.message : 'Could not record direct handover.' });
+        return false;
+      }
+    },
+    [isDemoMode, patchFeedItem]
+  );
 
   const handleEditItem = useCallback(
     async (
@@ -508,11 +666,16 @@ export function useItemsFeed({
       handleFetchFullPhoto,
       handleFetchFullPhotos,
       handleAddItem,
+      handleOfficerCreateItem,
       handleEditItem,
+      handleEditDeskItem,
+      handleDirectHandover,
       handleUpdateItemStatus,
       handleConfirmCustody,
       handleDeleteItem,
+      countExpirableItems,
       handleExpireOldItems,
+      handleExpireOldItemsWithCount,
       clearItems,
     }),
     [
@@ -529,11 +692,16 @@ export function useItemsFeed({
       handleFetchFullPhoto,
       handleFetchFullPhotos,
       handleAddItem,
+      handleOfficerCreateItem,
       handleEditItem,
+      handleEditDeskItem,
+      handleDirectHandover,
       handleUpdateItemStatus,
       handleConfirmCustody,
       handleDeleteItem,
+      countExpirableItems,
       handleExpireOldItems,
+      handleExpireOldItemsWithCount,
       clearItems,
     ]
   );

@@ -1,8 +1,14 @@
-import { CampusItem, ItemType } from '../types/index.ts';
-import { isCustomLocation, OTHER_LOCATION_FILTER_VALUE } from '../config/locations.ts';
+import { CampusItem, DESK_HOLDING_LOCATIONS, ItemType } from '../types/index.ts';
+import {
+  getLocationSearchText,
+  isCustomLocation,
+  OTHER_LOCATION_FILTER_VALUE,
+  resolveLocationEntry,
+} from '../config/locations.ts';
 
 export type FeedStatusFilter = 'all' | 'active' | 'claimed' | 'resolved' | 'expired';
 export type FeedDateFilter = 'all' | '24h' | '7d';
+export type FeedSortOption = 'newest' | 'date_desc' | 'desk_first' | 'urgent';
 
 export interface FeedFilterOptions {
   searchTerm?: string;
@@ -11,6 +17,7 @@ export interface FeedFilterOptions {
   location?: string;
   status?: FeedStatusFilter;
   dateRange?: FeedDateFilter;
+  sortBy?: FeedSortOption;
   now?: number;
 }
 
@@ -19,6 +26,14 @@ const STATUS_LABELS = new Map<FeedStatusFilter, ReadonlyArray<CampusItem['status
   ['claimed', ['claim_requested', 'verified']],
   ['resolved', ['returned']],
   ['expired', ['expired']],
+]);
+
+const DESK_SET: ReadonlySet<string> = new Set(DESK_HOLDING_LOCATIONS);
+const URGENT_CATEGORIES: ReadonlySet<string> = new Set([
+  'student_id',
+  'phone_tech',
+  'wallet_cards',
+  'keys',
 ]);
 
 function matchesStatusFilter(
@@ -39,13 +54,71 @@ function getDateLimitMs(dateRange: FeedDateFilter | undefined): number | null {
   return null;
 }
 
+function matchesLocationFilter(itemLocation: string, selectedLocation: string): boolean {
+  if (selectedLocation === OTHER_LOCATION_FILTER_VALUE) {
+    return isCustomLocation(itemLocation);
+  }
+  if (itemLocation === selectedLocation) return true;
+  const selectedEntry = resolveLocationEntry(selectedLocation);
+  if (!selectedEntry) return false;
+  const itemEntry = resolveLocationEntry(itemLocation);
+  return itemEntry?.id === selectedEntry.id;
+}
+
 function matchesSearchTerm(item: CampusItem, search: string): boolean {
   if (!search) return true;
   const title = item.type === 'found' && item.category === 'student_id'
     ? 'a student id card was found'
     : item.title.toLowerCase();
-  const searchable = `${title} ${item.description} ${item.location} ${item.locationDetails ?? ''}`.toLowerCase();
+  const locationText = getLocationSearchText(item.location);
+  const searchable = [
+    title,
+    item.description,
+    locationText,
+    item.locationDetails ?? '',
+    item.refCode ?? '',
+    item.brand ?? '',
+    item.color ?? '',
+  ]
+    .join(' ')
+    .toLowerCase();
   return searchable.includes(search);
+}
+
+function toTimestampMs(value?: string): number {
+  if (!value) return 0;
+  const ms = new Date(value).getTime();
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
+function sortCampusItems(items: CampusItem[], sortBy: FeedSortOption): CampusItem[] {
+  const copy = [...items];
+  switch (sortBy) {
+    case 'newest':
+      return copy.sort((a, b) => toTimestampMs(b.createdAt) - toTimestampMs(a.createdAt));
+    case 'date_desc':
+      return copy.sort(
+        (a, b) =>
+          toTimestampMs(b.dateLostOrFound) - toTimestampMs(a.dateLostOrFound) ||
+          toTimestampMs(b.createdAt) - toTimestampMs(a.createdAt)
+      );
+    case 'desk_first':
+      return copy.sort((a, b) => {
+        const aDesk = DESK_SET.has(a.holdingLocation) ? 1 : 0;
+        const bDesk = DESK_SET.has(b.holdingLocation) ? 1 : 0;
+        if (bDesk !== aDesk) return bDesk - aDesk;
+        return toTimestampMs(b.createdAt) - toTimestampMs(a.createdAt);
+      });
+    case 'urgent':
+      return copy.sort((a, b) => {
+        const aUrgent = URGENT_CATEGORIES.has(a.category) && (a.status === 'open' || a.status === 'claim_requested') ? 1 : 0;
+        const bUrgent = URGENT_CATEGORIES.has(b.category) && (b.status === 'open' || b.status === 'claim_requested') ? 1 : 0;
+        if (bUrgent !== aUrgent) return bUrgent - aUrgent;
+        return toTimestampMs(b.createdAt) - toTimestampMs(a.createdAt);
+      });
+    default:
+      return copy;
+  }
 }
 
 export function filterCampusItems(items: CampusItem[], options: FeedFilterOptions = {}): CampusItem[] {
@@ -53,15 +126,11 @@ export function filterCampusItems(items: CampusItem[], options: FeedFilterOption
   const now = options.now ?? Date.now();
   const dateLimit = getDateLimitMs(options.dateRange);
 
-  return items.filter((item) => {
+  const filtered = items.filter((item) => {
     if (options.type && options.type !== 'all' && item.type !== options.type) return false;
     if (options.category && options.category !== 'all' && item.category !== options.category) return false;
-    if (options.location && options.location !== 'all') {
-      if (options.location === OTHER_LOCATION_FILTER_VALUE) {
-        if (!isCustomLocation(item.location)) return false;
-      } else if (item.location !== options.location) {
-        return false;
-      }
+    if (options.location && options.location !== 'all' && !matchesLocationFilter(item.location, options.location)) {
+      return false;
     }
     if (!matchesStatusFilter(item.status, options.status, Boolean(search))) return false;
     if (dateLimit !== null) {
@@ -71,4 +140,6 @@ export function filterCampusItems(items: CampusItem[], options: FeedFilterOption
     }
     return matchesSearchTerm(item, search);
   });
+
+  return options.sortBy ? sortCampusItems(filtered, options.sortBy) : filtered;
 }

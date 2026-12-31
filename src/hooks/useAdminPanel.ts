@@ -1,19 +1,27 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { CampusItem, User } from '../types/index.ts';
+import { CampusItem, ClaimRecord, User } from '../types/index.ts';
 import { formatDateDDMMYYYY } from '../utils/dateFormatter.ts';
-import { sanitizeCsvCell } from '../utils/csv.ts';
+import { downloadCsvWithBom, sanitizeCsvCell } from '../utils/csv.ts';
 import {
   fetchItemPrivateDetails,
   fetchCampusAuditCounts,
+  fetchActiveCustodyItems,
 } from '../services/firestore/items.ts';
-import type { ItemPrivateDetails, CampusAuditCounts } from '../services/firestore/helpers.ts';
-import { isMasterAdminUser } from '../utils/admin.ts';
+import { fetchClaimPrivateDetails } from '../services/firestore/claims.ts';
+import type { ItemPrivateDetails, CampusAuditCounts, ClaimPrivateDetails } from '../services/firestore/helpers.ts';
+import { buildShiftHandoverSummary, isMasterAdminUser } from '../utils/admin.ts';
 import { trapFocusOnTab } from '../utils/modalFocus.ts';
 import { reportError } from '../components/ErrorBoundary.tsx';
+
+export interface ClaimComparisonResult {
+  claimPrivate: ClaimPrivateDetails;
+  itemPrivate: ItemPrivateDetails;
+}
 
 interface UseAdminPanelOptions {
   currentUser: User | null;
   items: CampusItem[];
+  claims?: ClaimRecord[];
   isAdmin: boolean;
   isSecurity: boolean;
   isDemoMode: boolean;
@@ -27,6 +35,7 @@ interface UseAdminPanelOptions {
 export function useAdminPanel({
   currentUser,
   items,
+  claims = [],
   isAdmin,
   isSecurity,
   isDemoMode,
@@ -45,6 +54,8 @@ export function useAdminPanel({
   const [privateDetails, setPrivateDetails] = useState<ItemPrivateDetails>({});
   const [isLoadingPrivate, setIsLoadingPrivate] = useState(false);
   const [serverCounts, setServerCounts] = useState<CampusAuditCounts | null>(null);
+  const [activeCustodyItems, setActiveCustodyItems] = useState<CampusItem[]>([]);
+  const [isLoadingCustody, setIsLoadingCustody] = useState(false);
   const [isExportingCsv, setIsExportingCsv] = useState(false);
   const isMasterOwner = !isDemoMode && isAdmin && isMasterAdminUser(currentUser?.id);
 
@@ -101,7 +112,7 @@ export function useAdminPanel({
       setServerCounts(null);
       return;
     }
-    fetchCampusAuditCounts()
+    fetchCampusAuditCounts({ isAdmin, isSecurity })
       .then((counts) => {
         if (isMountedRef.current) setServerCounts(counts);
       })
@@ -109,6 +120,55 @@ export function useAdminPanel({
         if (isMountedRef.current) reportError('fetchCampusAuditCounts failed', err);
       });
   }, [isDemoMode, currentUser, isAdmin, isSecurity]);
+
+  const refreshActiveCustodyItems = useCallback(async (): Promise<CampusItem[]> => {
+    if (isDemoMode || !currentUser || !(isAdmin || isSecurity)) {
+      const localActive = items.filter(
+        (i) => i.holdingLocation !== 'finder_holding' && (i.status === 'open' || i.status === 'claim_requested' || i.status === 'verified')
+      );
+      setActiveCustodyItems(localActive);
+      return localActive;
+    }
+    setIsLoadingCustody(true);
+    try {
+      const list = await fetchActiveCustodyItems(50);
+      if (isMountedRef.current) setActiveCustodyItems(list);
+      return list;
+    } catch (err) {
+      reportError('fetchActiveCustodyItems failed', err);
+      return [];
+    } finally {
+      if (isMountedRef.current) setIsLoadingCustody(false);
+    }
+  }, [isDemoMode, currentUser, isAdmin, isSecurity, items]);
+
+  /** Loads claim private answer and item expected secret answer in parallel (1 roundtrip). */
+  const compareClaim = useCallback(
+    async (itemId: string, claimId: string): Promise<ClaimComparisonResult> => {
+      if (isDemoMode) {
+        const claim = claims.find((c) => c.id === claimId);
+        const item = items.find((i) => i.id === itemId);
+        return {
+          claimPrivate: {
+            claimantName: claim?.claimantName || 'Demo Claimant',
+            claimantEmail: claim?.claimantEmail || 'Recorded in live account',
+            submittedAnswer: claim?.submittedAnswer || 'No answer provided.',
+          },
+          itemPrivate: {
+            authorName: 'Campus Demo Reporter',
+            authorEmail: 'Recorded in live account',
+            expectedAnswer: item?.verificationAnswer || 'Demo verification answer',
+          },
+        };
+      }
+      const [claimPrivate, itemPrivate] = await Promise.all([
+        fetchClaimPrivateDetails(itemId, claimId),
+        fetchItemPrivateDetails(itemId),
+      ]);
+      return { claimPrivate, itemPrivate };
+    },
+    [isDemoMode, claims, items]
+  );
 
   useEffect(() => { refreshAuditCounts(); }, [refreshAuditCounts]);
 
@@ -202,6 +262,12 @@ export function useAdminPanel({
     return () => { cancelled = true; };
   }, [selectedItemId, lowDataMode, onFetchFullPhoto, onFetchFullPhotos, isDemoMode]);
 
+  const shiftHandoverSummary = useMemo(() => {
+    const sourceItems = activeCustodyItems.length > 0 ? activeCustodyItems : items;
+    const pendingCount = serverCounts?.pendingClaimsCount ?? claims.filter((c) => c.status === 'pending').length;
+    return buildShiftHandoverSummary(sourceItems, pendingCount);
+  }, [activeCustodyItems, items, serverCounts, claims]);
+
   const exportAuditLogCsv = useCallback(async () => {
     setIsExportingCsv(true);
     try {
@@ -216,9 +282,10 @@ export function useAdminPanel({
           exportItems = loaded;
         }
       }
-      const headers = ['ID', 'Type', 'Title', 'Category', 'Location', 'Holding Desk', 'Status', 'Date Reported'];
+      const headers = ['ID', 'Ref Code', 'Type', 'Title', 'Category', 'Location', 'Holding Desk', 'Status', 'Date Reported'];
       const rows = exportItems.map((i) => [
         sanitizeCsvCell(i.id),
+        sanitizeCsvCell(i.refCode ?? ''),
         sanitizeCsvCell(i.type),
         sanitizeCsvCell(i.title),
         sanitizeCsvCell(i.category),
@@ -227,15 +294,8 @@ export function useAdminPanel({
         sanitizeCsvCell(i.status),
         sanitizeCsvCell(formatDateDDMMYYYY(i.dateLostOrFound)),
       ]);
-      const blob = new Blob(['\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n')], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `nilefound_campus_audit_${new Date().toISOString().split('T')[0]}.csv`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+      downloadCsvWithBom(`nilefound_campus_audit_${new Date().toISOString().split('T')[0]}.csv`, csvContent);
       showNotification(`Exported ${exportItems.length} records to CSV.`);
     } catch (err) {
       reportError('exportAuditLogCsv failed', err);
@@ -254,6 +314,9 @@ export function useAdminPanel({
     pendingDelete, setPendingDelete,
     privateDetails, isLoadingPrivate,
     serverCounts, isExportingCsv, isMasterOwner,
+    activeCustodyItems, isLoadingCustody, refreshActiveCustodyItems,
+    compareClaim,
+    shiftHandoverSummary,
     deleteDialogRef, detailDialogRef,
     showNotification, showError, refreshAuditCounts, exportAuditLogCsv,
   };
