@@ -1,9 +1,11 @@
-const CACHE = 'nilefound-static-v6';
+const CACHE = 'nilefound-static-v7';
 const OFFLINE = '/offline.html';
 const NAVIGATION_TIMEOUT_MS = 4000;
-const MAX_CACHE_ENTRIES = 60;
+const MAX_CACHE_ENTRIES = 120;
 const PRECACHE = [
   OFFLINE,
+  '/offline.js',
+  '/theme-init.js',
   '/index.html',
   '/manifest.webmanifest',
   '/icons/icon-192.png',
@@ -110,20 +112,45 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (/\.(?:js|css|woff2)$/.test(url.pathname) || url.pathname.startsWith('/icons/')) {
+    let resolveCacheWrite;
+    const cacheWriteDone = new Promise((resolve) => {
+      resolveCacheWrite = resolve;
+    });
+    event.waitUntil(cacheWriteDone);
     event.respondWith(
-      caches.match(request).then((cached) =>
-        cached ||
-        fetch(request).then((response) => {
-          if (response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE).then(async (cache) => {
-              await cache.put(request, copy);
-              await trimCache(cache, MAX_CACHE_ENTRIES);
-            });
+      caches
+        .match(request)
+        .then((cached) => {
+          if (cached) {
+            resolveCacheWrite();
+            return cached;
           }
-          return response;
+          return fetch(request)
+            .then((response) => {
+              if (response.ok) {
+                const copy = response.clone();
+                caches
+                  .open(CACHE)
+                  .then(async (cache) => {
+                    await cache.put(request, copy);
+                    await trimCache(cache, MAX_CACHE_ENTRIES);
+                  })
+                  .catch(() => {})
+                  .finally(resolveCacheWrite);
+              } else {
+                resolveCacheWrite();
+              }
+              return response;
+            })
+            .catch((err) => {
+              resolveCacheWrite();
+              throw err;
+            });
         })
-      )
+        .catch((err) => {
+          resolveCacheWrite();
+          throw err;
+        })
     );
   }
 });

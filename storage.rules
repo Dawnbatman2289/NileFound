@@ -42,18 +42,34 @@ service firebase.storage {
         && fileName in ['photo.jpg', 'photo_1.jpg', 'photo_2.jpg', 'thumb.jpg']
         && isValidPhotoUpload()
         && request.resource.metadata != null
+        && request.resource.metadata.keys().hasAll(['authorId'])
+        && request.resource.metadata.keys().hasOnly(['authorId'])
         && request.resource.metadata.authorId == request.auth.uid;
       allow update: if false;
+      // Spark ($0) limitation: firestore.get()/firestore.exists() in storage.rules only targets
+      // the (default) Firestore database, not NileFound's named database
+      // (ai-studio-nilefoundnileuni-e363e16a-01ee-4569-ac1d-fd0a6b4eefbd). Delegated admins
+      // therefore cannot be authorized here to delete another user's Storage objects; the
+      // master admin handles periodic orphan cleanup instead.
       allow delete: if isVerifiedMember()
         && (isMasterAdmin() || authorId == request.auth.uid);
     }
 
-    // Legacy photo path retained as read/delete-only for previously uploaded items
+    // Legacy photo path retained as read/delete-only for previously uploaded items.
+    // Same Spark ($0) named-DB limitation applies: master admin handles delegated-admin orphans.
     match /items/{itemId}/{fileName} {
       allow read: if isVerifiedMember();
       allow create, update: if false;
       allow delete: if isVerifiedMember()
-        && (isMasterAdmin() || (resource != null && resource.metadata != null && resource.metadata.authorId == request.auth.uid));
+        && (
+          isMasterAdmin()
+          || (
+            resource != null
+            && resource.metadata != null
+            && 'authorId' in resource.metadata
+            && resource.metadata.authorId == request.auth.uid
+          )
+        );
     }
 
     match /{allPaths=**} {

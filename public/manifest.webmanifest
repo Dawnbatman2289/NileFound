@@ -16,5 +16,28 @@
     { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
     { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Report Lost",
+      "short_name": "Lost",
+      "description": "Report an item you lost on campus",
+      "url": "/?action=report-lost",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Report Found",
+      "short_name": "Found",
+      "description": "Post an item you found on campus",
+      "url": "/?action=report-found",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "My Activity",
+      "short_name": "Activity",
+      "description": "View your reports, claims, and chats",
+      "url": "/?tab=my-activity",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
   ]
 }

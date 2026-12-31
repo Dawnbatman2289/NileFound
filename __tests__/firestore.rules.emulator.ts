@@ -23,6 +23,8 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  deleteField,
+  orderBy,
   writeBatch,
   serverTimestamp,
 } from 'firebase/firestore';
@@ -407,8 +409,10 @@ test('claim creation requires deterministic ID, blocks self-claims, lets finder 
   });
   await assertFails(lateBatch.commit());
 
-  // Cleanup by author
-  await assertSucceeds(deleteDoc(doc(finderDb, 'items/foundPhone1')));
+  // Denied: owner cannot delete a verified found item after approving a claim (admin cleanup only)
+  const masterDb = testEnv.authenticatedContext(MASTER_UID, verifiedToken(MASTER_EMAIL)).firestore();
+  await assertFails(deleteDoc(doc(finderDb, 'items/foundPhone1')));
+  await assertSucceeds(deleteDoc(doc(masterDb, 'items/foundPhone1')));
 });
 
 test('media/full and thumbUrl allowed for regular items and denied for student_id', async () => {
@@ -608,9 +612,10 @@ test('security role follows least privilege: allowed on desk items, denied delet
   secApprove.update(doc(secDb, 'items/gateItem'), { status: 'verified', updatedAt: serverTimestamp() });
   await assertSucceeds(secApprove.commit());
 
-  // Denied: read finder_holding secret, edit non-status item fields, delete items, list users/roles, write roles
+  // Denied: read finder_holding secret, edit ownership/custody item fields, delete items, list users/roles, write roles
   await assertFails(getDoc(doc(secDb, 'items/finderItem/secrets/verification')));
-  await assertFails(updateDoc(doc(secDb, 'items/gateItem'), { title: 'Tampered', updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(secDb, 'items/gateItem'), { holdingLocation: 'finder_holding', updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(secDb, 'items/gateItem'), { category: 'other', updatedAt: serverTimestamp() }));
   await assertFails(deleteDoc(doc(secDb, 'items/gateItem')));
   await assertFails(getDocs(query(collection(secDb, 'users'), limit(10))));
   await assertFails(getDocs(query(collection(secDb, 'roles'), limit(10))));
@@ -1426,6 +1431,7 @@ test('Item 9 & 10: desk drop-offs start awaiting_dropoff, block claims until sec
     itemTitle: 'Green Water Bottle',
     claimantId: CLAIMANT_UID,
     finderId: FINDER_UID,
+    holdingLocation: 'security_main_gate',
     status: 'pending',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
@@ -1462,7 +1468,7 @@ test('Item 9 & 10: desk drop-offs start awaiting_dropoff, block claims until sec
   // Allowed: claim succeeds after security confirms custody
   await assertSucceeds(blockedBatch.commit());
 
-  // Denied: security cannot mark an unverified desk item directly as returned or touch finder_holding items
+  // Denied: security cannot mark an unverified desk item as returned without an atomic direct_handover audit log
   await assertFails(
     updateDoc(doc(secDb, 'items/deskBottle'), {
       status: 'returned',
@@ -1530,7 +1536,7 @@ test('Item 11 & Task 8: items reject legacy imageUrl, enforce authorId/createdAt
     })
   );
 
-  // Allowed: non-sensitive items accept Firebase Storage HTTPS imageUrl and thumbUrl
+  // Allowed: non-sensitive items accept project-bucket owner/item-pinned Storage HTTPS URLs
   await assertSucceeds(
     setDoc(doc(finderDb, 'items/storagePhotoItem'), {
       title: 'Black Anker Power Bank',
@@ -1542,8 +1548,8 @@ test('Item 11 & Task 8: items reject legacy imageUrl, enforce authorId/createdAt
       holdingLocation: 'finder_holding',
       custodyStatus: 'confirmed',
       authorId: FINDER_UID,
-      imageUrl: 'https://firebasestorage.googleapis.com/v0/b/demo/o/items%2FstoragePhotoItem%2Fphoto.jpg?alt=media',
-      thumbUrl: 'https://firebasestorage.googleapis.com/v0/b/demo/o/items%2FstoragePhotoItem%2Fthumb.jpg?alt=media',
+      imageUrl: `https://firebasestorage.googleapis.com/v0/b/kempt-coyote-nc70r.firebasestorage.app/o/items%2F${FINDER_UID}%2FstoragePhotoItem%2Fphoto.jpg?alt=media&token=test-token-1`,
+      thumbUrl: `https://firebasestorage.googleapis.com/v0/b/kempt-coyote-nc70r.firebasestorage.app/o/items%2F${FINDER_UID}%2FstoragePhotoItem%2Fthumb.jpg?alt=media&token=test-token-2`,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     })
@@ -2111,9 +2117,9 @@ test('publicPreviews allows unauthenticated get only, denies list, enforces stud
 test('multi-photo imageUrls allows up to 3 project-bucket URLs, blocks 4+ and student_id photos, and auditLogs is strictly append-only', async () => {
   const finderDb = testEnv.authenticatedContext(FINDER_UID, verifiedToken(FINDER_EMAIL)).firestore();
   const masterDb = testEnv.authenticatedContext(MASTER_UID, verifiedToken(MASTER_EMAIL)).firestore();
-  const bucketPrefix = 'https://firebasestorage.googleapis.com/v0/b/kempt-coyote-nc70r.firebasestorage.app/o/items%2F';
+  const bucketPrefix = `https://firebasestorage.googleapis.com/v0/b/kempt-coyote-nc70r.firebasestorage.app/o/items%2F${FINDER_UID}%2FmultiPhotoOk%2F`;
 
-  // Allowed: item with 3 project-bucket Storage URLs
+  // Allowed: item with 3 project-bucket owner/item-pinned Storage URLs
   await assertSucceeds(
     setDoc(doc(finderDb, 'items/multiPhotoOk'), {
       title: 'Black Backpack',
@@ -2123,12 +2129,13 @@ test('multi-photo imageUrls allows up to 3 project-bucket URLs, blocks 4+ and st
       location: 'Student Centre',
       status: 'open',
       holdingLocation: 'finder_holding',
+      custodyStatus: 'confirmed',
       authorId: FINDER_UID,
-      imageUrl: `${bucketPrefix}photo.jpg?alt=media`,
+      imageUrl: `${bucketPrefix}photo.jpg?alt=media&token=a1`,
       imageUrls: [
-        `${bucketPrefix}photo.jpg?alt=media`,
-        `${bucketPrefix}photo_1.jpg?alt=media`,
-        `${bucketPrefix}photo_2.jpg?alt=media`,
+        `${bucketPrefix}photo.jpg?alt=media&token=a1`,
+        `${bucketPrefix}photo_1.jpg?alt=media&token=a2`,
+        `${bucketPrefix}photo_2.jpg?alt=media&token=a3`,
       ],
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -2176,9 +2183,22 @@ test('multi-photo imageUrls allows up to 3 project-bucket URLs, blocks 4+ and st
     })
   );
 
-  // Allowed: master admin creates an immutable audit log entry
-  await assertSucceeds(
+  // Denied: custody_confirmed rejects non-deterministic logId even for master admin
+  await assertFails(
     setDoc(doc(masterDb, 'auditLogs/log1'), {
+      action: 'custody_confirmed',
+      actorId: MASTER_UID,
+      actorRole: 'admin',
+      targetType: 'item',
+      targetId: 'multiPhotoOk',
+      summary: 'Non-deterministic log ID must fail.',
+      createdAt: serverTimestamp(),
+    })
+  );
+
+  // Allowed: master admin creates an immutable custody_confirmed audit log with deterministic ID
+  await assertSucceeds(
+    setDoc(doc(masterDb, 'auditLogs/custody_confirmed_multiPhotoOk'), {
       action: 'custody_confirmed',
       actorId: MASTER_UID,
       actorRole: 'admin',
@@ -2190,7 +2210,7 @@ test('multi-photo imageUrls allows up to 3 project-bucket URLs, blocks 4+ and st
   );
 
   // Denied: regular student cannot read auditLogs, spoof admin role, or log role_changed
-  await assertFails(getDoc(doc(finderDb, 'auditLogs/log1')));
+  await assertFails(getDoc(doc(finderDb, 'auditLogs/custody_confirmed_multiPhotoOk')));
   await assertFails(
     setDoc(doc(finderDb, 'auditLogs/spoofAdmin'), {
       action: 'item_returned',
@@ -2216,11 +2236,11 @@ test('multi-photo imageUrls allows up to 3 project-bucket URLs, blocks 4+ and st
 
   // Denied: even master admin cannot update or delete an existing auditLog entry (append-only)
   await assertFails(
-    updateDoc(doc(masterDb, 'auditLogs/log1'), {
+    updateDoc(doc(masterDb, 'auditLogs/custody_confirmed_multiPhotoOk'), {
       summary: 'Tampered history.',
     })
   );
-  await assertFails(deleteDoc(doc(masterDb, 'auditLogs/log1')));
+  await assertFails(deleteDoc(doc(masterDb, 'auditLogs/custody_confirmed_multiPhotoOk')));
 
   // Allowed: 3-slot Firestore media fallback (media/full, media/full_1, media/full_2)
   const sampleDataUrl = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/';
@@ -2243,7 +2263,7 @@ test('multi-photo imageUrls allows up to 3 project-bucket URLs, blocks 4+ and st
     fallbackBatch.set(doc(finderDb, `items/fallbackThree/media/${mediaId}`), {
       itemId: 'fallbackThree',
       authorId: FINDER_UID,
-      imageDataUrl: sampleDataUrl,
+      dataUrl: sampleDataUrl,
       createdAt: serverTimestamp(),
     });
   }
@@ -2254,7 +2274,7 @@ test('multi-photo imageUrls allows up to 3 project-bucket URLs, blocks 4+ and st
     setDoc(doc(finderDb, 'items/fallbackThree/media/full_3'), {
       itemId: 'fallbackThree',
       authorId: FINDER_UID,
-      imageDataUrl: sampleDataUrl,
+      dataUrl: sampleDataUrl,
       createdAt: serverTimestamp(),
     })
   );
@@ -2411,3 +2431,1365 @@ test('multi-claim pendingClaimCount keeps item claim_requested when one of two p
 
 
 
+
+test('HIGH #2 & #3: blocks pendingClaimCount deleteField bypass and locks owner delete on desk-custody or returned items', async () => {
+  const claimId = `bypassItem_${CLAIMANT_UID}`;
+  const now = new Date();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const adminDb = ctx.firestore();
+    await setDoc(doc(adminDb, 'items/bypassItem'), {
+      title: 'Blue Power Bank',
+      type: 'found',
+      category: 'power_bank',
+      description: 'Found near Block B.',
+      location: 'Block B',
+      status: 'claim_requested',
+      pendingClaimCount: 1,
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await setDoc(doc(adminDb, 'items/openNoCount'), {
+      title: 'Grey Notebook',
+      type: 'found',
+      category: 'books_notes',
+      description: 'Found in library.',
+      location: 'Nile Main Library',
+      status: 'open',
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await setDoc(doc(adminDb, 'items/deskCustodyItem'), {
+      title: 'Desk Held Watch',
+      type: 'found',
+      category: 'glasses_watch',
+      description: 'At Main Gate.',
+      location: 'Main Campus Gate',
+      status: 'open',
+      holdingLocation: 'security_main_gate',
+      custodyStatus: 'confirmed',
+      authorId: FINDER_UID,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await setDoc(doc(adminDb, 'items/deskCustodyItem/private/details'), {
+      itemId: 'deskCustodyItem',
+      authorId: FINDER_UID,
+      authorName: 'Finder',
+      authorEmail: FINDER_EMAIL,
+      createdAt: now,
+    });
+    await setDoc(doc(adminDb, 'items/deskCustodyItem/secrets/verification'), {
+      itemId: 'deskCustodyItem',
+      authorId: FINDER_UID,
+      expectedAnswer: 'Scratch on clasp',
+      createdAt: now,
+    });
+    await setDoc(doc(adminDb, 'publicPreviews/deskCustodyItem'), {
+      itemId: 'deskCustodyItem',
+      type: 'found',
+      category: 'glasses_watch',
+      title: 'Desk Held Watch',
+      location: 'Main Campus Gate',
+      status: 'open',
+      holdingLocation: 'security_main_gate',
+      createdAt: now,
+      updatedAt: now,
+    });
+    await setDoc(doc(adminDb, 'items/returnedLost'), {
+      title: 'Returned Bottle',
+      type: 'lost',
+      category: 'water_bottle',
+      description: 'Already returned.',
+      location: 'Block A',
+      status: 'returned',
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+
+  const finderDb = testEnv.authenticatedContext(FINDER_UID, verifiedToken(FINDER_EMAIL)).firestore();
+  const claimantDb = testEnv.authenticatedContext(CLAIMANT_UID, verifiedToken(CLAIMANT_EMAIL)).firestore();
+  const masterDb = testEnv.authenticatedContext(MASTER_UID, verifiedToken(MASTER_EMAIL)).firestore();
+
+  // Denied: deleting pendingClaimCount via deleteField() during claim submission
+  const deleteBypass = writeBatch(claimantDb);
+  deleteBypass.set(doc(claimantDb, `claims/${claimId}`), {
+    itemId: 'bypassItem',
+    itemTitle: 'Blue Power Bank',
+    claimantId: CLAIMANT_UID,
+    finderId: FINDER_UID,
+    holdingLocation: 'finder_holding',
+    status: 'pending',
+    resubmitted: false,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  deleteBypass.set(doc(claimantDb, `items/bypassItem/privateClaims/${claimId}`), {
+    itemId: 'bypassItem',
+    claimId,
+    claimantId: CLAIMANT_UID,
+    claimantName: 'Claimant',
+    claimantEmail: CLAIMANT_EMAIL,
+    submittedAnswer: 'Anker logo',
+    createdAt: serverTimestamp(),
+  });
+  deleteBypass.update(doc(claimantDb, 'items/bypassItem'), {
+    status: 'claim_requested',
+    pendingClaimCount: deleteField(),
+    updatedAt: serverTimestamp(),
+  });
+  await assertFails(deleteBypass.commit());
+
+  // Denied: setting pendingClaimCount: 2 when absent on an 'open' item
+  const jumpCountId = `openNoCount_${CLAIMANT_UID}`;
+  const jumpCount = writeBatch(claimantDb);
+  jumpCount.set(doc(claimantDb, `claims/${jumpCountId}`), {
+    itemId: 'openNoCount',
+    itemTitle: 'Grey Notebook',
+    claimantId: CLAIMANT_UID,
+    finderId: FINDER_UID,
+    holdingLocation: 'finder_holding',
+    status: 'pending',
+    resubmitted: false,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  jumpCount.set(doc(claimantDb, `items/openNoCount/privateClaims/${jumpCountId}`), {
+    itemId: 'openNoCount',
+    claimId: jumpCountId,
+    claimantId: CLAIMANT_UID,
+    claimantName: 'Claimant',
+    claimantEmail: CLAIMANT_EMAIL,
+    submittedAnswer: 'Blue cover',
+    createdAt: serverTimestamp(),
+  });
+  jumpCount.update(doc(claimantDb, 'items/openNoCount'), {
+    status: 'claim_requested',
+    pendingClaimCount: 2,
+    updatedAt: serverTimestamp(),
+  });
+  await assertFails(jumpCount.commit());
+
+  // Denied: owner cannot delete desk-custody item, its subdocs, publicPreview, or returned lost item
+  await assertFails(deleteDoc(doc(finderDb, 'items/deskCustodyItem')));
+  await assertFails(deleteDoc(doc(finderDb, 'items/deskCustodyItem/private/details')));
+  await assertFails(deleteDoc(doc(finderDb, 'items/deskCustodyItem/secrets/verification')));
+  await assertFails(deleteDoc(doc(finderDb, 'publicPreviews/deskCustodyItem')));
+  await assertFails(deleteDoc(doc(finderDb, 'items/returnedLost')));
+
+  // Allowed: admin can still delete desk-custody and returned items
+  await assertSucceeds(deleteDoc(doc(masterDb, 'items/deskCustodyItem')));
+  await assertSucceeds(deleteDoc(doc(masterDb, 'items/returnedLost')));
+});
+
+test('HIGH #4 & MED #14: scopes security reads to desk custody and blocks approved claimant email read on desk items', async () => {
+  const SEC_UID = 'securityScope01';
+  const SEC_EMAIL = 'scope.security@nileuniversity.edu.ng';
+  const deskClaimId = `deskScoped_${CLAIMANT_UID}`;
+  const peerClaimId = `peerScoped_${CLAIMANT_UID}`;
+  const now = new Date();
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const adminDb = ctx.firestore();
+    await setDoc(doc(adminDb, `roles/${SEC_UID}`), {
+      email: SEC_EMAIL,
+      role: 'security',
+      assignedAt: now,
+    });
+    await setDoc(doc(adminDb, 'items/deskScoped'), {
+      title: 'Desk Umbrella',
+      type: 'found',
+      category: 'umbrella',
+      description: 'At Library Desk.',
+      location: 'Nile Main Library',
+      status: 'verified',
+      holdingLocation: 'library_desk',
+      custodyStatus: 'confirmed',
+      authorId: FINDER_UID,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await setDoc(doc(adminDb, 'items/deskScoped/private/details'), {
+      itemId: 'deskScoped',
+      authorId: FINDER_UID,
+      authorName: 'Finder',
+      authorEmail: FINDER_EMAIL,
+      createdAt: now,
+    });
+    await setDoc(doc(adminDb, `items/deskScoped/privateClaims/${deskClaimId}`), {
+      itemId: 'deskScoped',
+      claimId: deskClaimId,
+      claimantId: CLAIMANT_UID,
+      claimantName: 'Claimant',
+      claimantEmail: CLAIMANT_EMAIL,
+      submittedAnswer: 'Wooden handle',
+      createdAt: now,
+    });
+    await setDoc(doc(adminDb, `claims/${deskClaimId}`), {
+      itemId: 'deskScoped',
+      itemTitle: 'Desk Umbrella',
+      claimantId: CLAIMANT_UID,
+      finderId: FINDER_UID,
+      holdingLocation: 'library_desk',
+      status: 'approved',
+      createdAt: now,
+      updatedAt: now,
+    });
+    await setDoc(doc(adminDb, 'items/peerScoped'), {
+      title: 'Peer Earbuds',
+      type: 'found',
+      category: 'earbuds_audio',
+      description: 'Held by finder.',
+      location: 'Block C',
+      status: 'verified',
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await setDoc(doc(adminDb, 'items/peerScoped/private/details'), {
+      itemId: 'peerScoped',
+      authorId: FINDER_UID,
+      authorName: 'Finder',
+      authorEmail: FINDER_EMAIL,
+      createdAt: now,
+    });
+    await setDoc(doc(adminDb, `items/peerScoped/privateClaims/${peerClaimId}`), {
+      itemId: 'peerScoped',
+      claimId: peerClaimId,
+      claimantId: CLAIMANT_UID,
+      claimantName: 'Claimant',
+      claimantEmail: CLAIMANT_EMAIL,
+      submittedAnswer: 'Red case',
+      createdAt: now,
+    });
+    await setDoc(doc(adminDb, `claims/${peerClaimId}`), {
+      itemId: 'peerScoped',
+      itemTitle: 'Peer Earbuds',
+      claimantId: CLAIMANT_UID,
+      finderId: FINDER_UID,
+      holdingLocation: 'finder_holding',
+      status: 'approved',
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+
+  const secDb = testEnv.authenticatedContext(SEC_UID, verifiedToken(SEC_EMAIL)).firestore();
+  const claimantDb = testEnv.authenticatedContext(CLAIMANT_UID, verifiedToken(CLAIMANT_EMAIL)).firestore();
+
+  // Allowed: security reads desk-custody private/details, privateClaims, claim get, and desk-filtered claims list
+  await assertSucceeds(getDoc(doc(secDb, 'items/deskScoped/private/details')));
+  await assertSucceeds(getDoc(doc(secDb, `items/deskScoped/privateClaims/${deskClaimId}`)));
+  await assertSucceeds(getDoc(doc(secDb, `claims/${deskClaimId}`)));
+  await assertSucceeds(
+    getDocs(
+      query(
+        collection(secDb, 'claims'),
+        where('holdingLocation', 'in', ['security_main_gate', 'student_affairs_office', 'faculty_officer', 'library_desk']),
+        orderBy('createdAt', 'desc'),
+        limit(20)
+      )
+    )
+  );
+
+  // Denied: security CANNOT read finder_holding private/details, privateClaims, claim get, or unfiltered claims list
+  await assertFails(getDoc(doc(secDb, 'items/peerScoped/private/details')));
+  await assertFails(getDoc(doc(secDb, `items/peerScoped/privateClaims/${peerClaimId}`)));
+  await assertFails(getDoc(doc(secDb, `claims/${peerClaimId}`)));
+  await assertFails(getDocs(query(collection(secDb, 'claims'), orderBy('createdAt', 'desc'), limit(20))));
+
+  // MED #14: approved claimant CANNOT read finder email on desk-custody item, CAN on finder_holding
+  await assertFails(getDoc(doc(claimantDb, 'items/deskScoped/private/details')));
+  await assertSucceeds(getDoc(doc(claimantDb, 'items/peerScoped/private/details')));
+});
+
+test('MED #9, #10, #13, LOW #21 & #22: URL pinning, preview spam, PII checks, notif cooldown, and closed message delete lock', async () => {
+  const now = new Date();
+  const oldTime = new Date(now.getTime() - 60_000);
+  const claimId = `closedMsgItem_${CLAIMANT_UID}`;
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const adminDb = ctx.firestore();
+    await setDoc(doc(adminDb, 'items/legacyUrlItem'), {
+      title: 'Legacy Photo Bag',
+      type: 'found',
+      category: 'bag_backpack',
+      description: 'Legacy Storage URL format.',
+      location: 'Block A',
+      status: 'open',
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      imageUrl: 'https://firebasestorage.googleapis.com/v0/b/kempt-coyote-nc70r.firebasestorage.app/o/items%2FlegacyUrlItem%2Fphoto.jpg?alt=media&token=legacy1',
+      createdAt: now,
+      updatedAt: now,
+    });
+    await setDoc(doc(adminDb, 'publicPreviews/legacyUrlItem'), {
+      itemId: 'legacyUrlItem',
+      type: 'found',
+      category: 'bag_backpack',
+      title: 'Legacy Photo Bag',
+      location: 'Block A',
+      status: 'open',
+      holdingLocation: 'finder_holding',
+      createdAt: now,
+      updatedAt: now,
+    });
+    await setDoc(doc(adminDb, 'items/closedMsgItem'), {
+      title: 'Returned Keys',
+      type: 'found',
+      category: 'keys',
+      description: 'Handover completed.',
+      location: 'Block B',
+      status: 'returned',
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await setDoc(doc(adminDb, `claims/${claimId}`), {
+      itemId: 'closedMsgItem',
+      itemTitle: 'Returned Keys',
+      claimantId: CLAIMANT_UID,
+      finderId: FINDER_UID,
+      holdingLocation: 'finder_holding',
+      status: 'approved',
+      createdAt: now,
+      updatedAt: now,
+    });
+    await setDoc(doc(adminDb, `claims/${claimId}/messages/m1`), {
+      senderId: CLAIMANT_UID,
+      senderRole: 'Claimant',
+      text: 'Thank you, picked up!',
+      createdAt: now,
+    });
+    await setDoc(doc(adminDb, 'items/activeNotifItem'), {
+      title: 'Silver Wallet',
+      type: 'found',
+      category: 'wallet_cards',
+      description: 'Found near hall.',
+      location: 'Block C',
+      status: 'claim_requested',
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      createdAt: oldTime,
+      updatedAt: oldTime,
+    });
+    await setDoc(doc(adminDb, `claims/activeNotifItem_${CLAIMANT_UID}`), {
+      itemId: 'activeNotifItem',
+      itemTitle: 'Silver Wallet',
+      claimantId: CLAIMANT_UID,
+      finderId: FINDER_UID,
+      holdingLocation: 'finder_holding',
+      status: 'pending',
+      createdAt: oldTime,
+      updatedAt: oldTime,
+    });
+    await setDoc(doc(adminDb, `notifications/claim_received_activeNotifItem_${CLAIMANT_UID}`), {
+      recipientUid: FINDER_UID,
+      fromUid: CLAIMANT_UID,
+      type: 'claim_received',
+      title: 'New claim on your item',
+      message: 'A new ownership claim was filed for your item.',
+      read: true,
+      itemId: 'activeNotifItem',
+      claimId: `activeNotifItem_${CLAIMANT_UID}`,
+      createdAt: now,
+    });
+    await setDoc(doc(adminDb, 'items/idCardDesk'), {
+      title: 'A student ID card was found',
+      type: 'found',
+      category: 'student_id',
+      description: 'Handed to desk.',
+      location: 'Main Campus Gate',
+      status: 'open',
+      holdingLocation: 'security_main_gate',
+      custodyStatus: 'confirmed',
+      isSensitiveId: true,
+      authorId: FINDER_UID,
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+
+  const finderDb = testEnv.authenticatedContext(FINDER_UID, verifiedToken(FINDER_EMAIL)).firestore();
+  const claimantDb = testEnv.authenticatedContext(CLAIMANT_UID, verifiedToken(CLAIMANT_EMAIL)).firestore();
+  const intruderDb = testEnv.authenticatedContext(INTRUDER_UID, verifiedToken(INTRUDER_EMAIL)).firestore();
+
+  // MED #9: cross-user path, traversal, and HTML-injection chars rejected; unchanged legacy URL editable
+  await assertFails(
+    setDoc(doc(finderDb, 'items/crossUserPhoto'), {
+      title: 'Cross User Photo',
+      type: 'found',
+      category: 'other',
+      description: 'Spoofing intruder folder.',
+      location: 'Block A',
+      status: 'open',
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      imageUrl: `https://firebasestorage.googleapis.com/v0/b/kempt-coyote-nc70r.firebasestorage.app/o/items%2F${INTRUDER_UID}%2FcrossUserPhoto%2Fphoto.jpg?alt=media`,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(finderDb, 'items/traversalPhoto'), {
+      title: 'Traversal Photo',
+      type: 'found',
+      category: 'other',
+      description: 'Trying path traversal.',
+      location: 'Block A',
+      status: 'open',
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      imageUrl: `https://firebasestorage.googleapis.com/v0/b/kempt-coyote-nc70r.firebasestorage.app/o/items%2F${FINDER_UID}%2FtraversalPhoto%2F..%2Fphoto.jpg?alt=media`,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertSucceeds(
+    setDoc(doc(finderDb, 'items/webpPhotoOk'), {
+      title: 'WebP Backpack',
+      type: 'found',
+      category: 'bag_backpack',
+      description: 'Uploaded as WebP.',
+      location: 'Block A',
+      status: 'open',
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      imageUrl: `https://firebasestorage.googleapis.com/v0/b/kempt-coyote-nc70r.firebasestorage.app/o/items%2F${FINDER_UID}%2FwebpPhotoOk%2Fphoto.webp?alt=media&token=webp-1`,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertSucceeds(
+    updateDoc(doc(finderDb, 'items/legacyUrlItem'), {
+      description: 'Updated description keeping legacy photo URL.',
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // MED #10: non-owner no-op status sync spam denied
+  await assertFails(
+    updateDoc(doc(intruderDb, 'publicPreviews/legacyUrlItem'), {
+      status: 'open',
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // MED #13: PII '@' in title/location/publicPreviews and non-generic found student_id title denied on items & claims
+  await assertFails(
+    setDoc(doc(finderDb, 'items/piiTitleItem'), {
+      title: 'Contact john@nileuniversity.edu.ng',
+      type: 'found',
+      category: 'other',
+      description: 'Email in title.',
+      location: 'Block A',
+      status: 'open',
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    updateDoc(doc(finderDb, 'publicPreviews/legacyUrlItem'), {
+      title: 'Email john@nileuniversity.edu.ng',
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(finderDb, 'items/badIdTitle'), {
+      title: 'ID Card for John Doe',
+      type: 'found',
+      category: 'student_id',
+      description: 'Handed to desk.',
+      location: 'Main Campus Gate',
+      status: 'open',
+      holdingLocation: 'security_main_gate',
+      custodyStatus: 'awaiting_dropoff',
+      isSensitiveId: true,
+      authorId: FINDER_UID,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+  const badIdClaimId = `idCardDesk_${CLAIMANT_UID}`;
+  const badIdClaim = writeBatch(claimantDb);
+  badIdClaim.set(doc(claimantDb, `claims/${badIdClaimId}`), {
+    itemId: 'idCardDesk',
+    itemTitle: 'John Doe ID Card',
+    claimantId: CLAIMANT_UID,
+    finderId: FINDER_UID,
+    holdingLocation: 'security_main_gate',
+    status: 'pending',
+    resubmitted: false,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  badIdClaim.set(doc(claimantDb, `items/idCardDesk/privateClaims/${badIdClaimId}`), {
+    itemId: 'idCardDesk',
+    claimId: badIdClaimId,
+    claimantId: CLAIMANT_UID,
+    claimantName: 'Claimant',
+    claimantEmail: CLAIMANT_EMAIL,
+    submittedAnswer: '2024001',
+    createdAt: serverTimestamp(),
+  });
+  badIdClaim.update(doc(claimantDb, 'items/idCardDesk'), {
+    status: 'claim_requested',
+    updatedAt: serverTimestamp(),
+  });
+  await assertFails(badIdClaim.commit());
+
+  // LOW #21: immediate read: true -> false re-bump denied within 30s cooldown
+  await assertFails(
+    updateDoc(doc(claimantDb, `notifications/claim_received_activeNotifItem_${CLAIMANT_UID}`), {
+      recipientUid: FINDER_UID,
+      fromUid: CLAIMANT_UID,
+      type: 'claim_received',
+      title: 'New claim on your item',
+      message: 'A new ownership claim was filed for your item.',
+      read: false,
+      itemId: 'activeNotifItem',
+      claimId: `activeNotifItem_${CLAIMANT_UID}`,
+      createdAt: serverTimestamp(),
+    })
+  );
+
+  // LOW #22: message sender cannot self-delete on a returned item
+  await assertFails(deleteDoc(doc(claimantDb, `claims/${claimId}/messages/m1`)));
+});
+
+test('Officer Rapid Intake Desk, private/intake isolation, direct handover, auditLogs hardening, and /stats/campus', async () => {
+  const SEC_UID = 'securityIntake01';
+  const SEC_EMAIL = 'intake.security@nileuniversity.edu.ng';
+  const now = new Date();
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const adminDb = ctx.firestore();
+    await setDoc(doc(adminDb, `roles/${SEC_UID}`), {
+      email: SEC_EMAIL,
+      role: 'security',
+      assignedAt: now,
+    });
+    await setDoc(doc(adminDb, 'items/openDeskForHandover'), {
+      title: 'Blue Water Bottle',
+      type: 'found',
+      category: 'water_bottle',
+      description: 'Walk-in bottle at Main Gate.',
+      location: 'Main Campus Gate',
+      status: 'open',
+      holdingLocation: 'security_main_gate',
+      custodyStatus: 'confirmed',
+      refCode: 'NF-2026-0042',
+      intakeChannel: 'desk_walkin',
+      brand: 'Contigo',
+      color: 'Blue',
+      authorId: SEC_UID,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await setDoc(doc(adminDb, 'items/firstRejectItem'), {
+      title: 'Umbrella Desk',
+      type: 'found',
+      category: 'umbrella',
+      description: 'Black umbrella.',
+      location: 'Main Campus Gate',
+      status: 'open',
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await setDoc(doc(adminDb, `claims/firstRejectItem_${CLAIMANT_UID}`), {
+      itemId: 'firstRejectItem',
+      itemTitle: 'Umbrella Desk',
+      claimantId: CLAIMANT_UID,
+      finderId: FINDER_UID,
+      holdingLocation: 'finder_holding',
+      status: 'rejected',
+      resubmitted: false,
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+
+  const secDb = testEnv.authenticatedContext(SEC_UID, verifiedToken(SEC_EMAIL)).firestore();
+  const finderDb = testEnv.authenticatedContext(FINDER_UID, verifiedToken(FINDER_EMAIL)).firestore();
+  const masterDb = testEnv.authenticatedContext(MASTER_UID, verifiedToken(MASTER_EMAIL)).firestore();
+
+  // Denied: student cannot spoof intakeChannel or store shelfBin on /items
+  await assertFails(
+    setDoc(doc(finderDb, 'items/spoofIntake'), {
+      title: 'Spoofed Walk-in',
+      type: 'found',
+      category: 'wallet_cards',
+      description: 'Trying walk-in channel.',
+      location: 'Block A',
+      status: 'open',
+      holdingLocation: 'finder_holding',
+      intakeChannel: 'desk_walkin',
+      authorId: FINDER_UID,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(secDb, 'items/shelfBinLeak'), {
+      title: 'Bottle with Bin Leak',
+      type: 'found',
+      category: 'water_bottle',
+      description: 'Shelf bin must not live on items.',
+      location: 'Main Campus Gate',
+      status: 'open',
+      holdingLocation: 'security_main_gate',
+      custodyStatus: 'confirmed',
+      shelfBin: 'Shelf A-2',
+      authorId: SEC_UID,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // Allowed: officer atomically logs walk-in item + private/intake + item_logged auditLog
+  const intakeBatch = writeBatch(secDb);
+  intakeBatch.set(doc(secDb, 'items/walkIn1'), {
+    title: 'Casio Glasses Case',
+    type: 'found',
+    category: 'glasses_watch',
+    description: 'Turned in by student at Main Gate.',
+    location: 'Main Campus Gate',
+    status: 'open',
+    holdingLocation: 'security_main_gate',
+    custodyStatus: 'confirmed',
+    refCode: 'NF-2026-0099',
+    intakeChannel: 'desk_walkin',
+    brand: 'Ray-Ban',
+    color: 'Black',
+    authorId: SEC_UID,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  intakeBatch.set(doc(secDb, 'items/walkIn1/private/intake'), {
+    loggedByUid: SEC_UID,
+    shelfBin: 'Shelf B-1',
+    intakeAt: serverTimestamp(),
+    finderName: 'Walk-in Student',
+    finderContact: '08000000000',
+    finderAnonymous: false,
+    staffNotes: 'Checked casing.',
+    updatedAt: serverTimestamp(),
+  });
+  intakeBatch.set(doc(secDb, 'auditLogs/item_logged_walkIn1'), {
+    action: 'item_logged',
+    actorId: SEC_UID,
+    actorRole: 'security',
+    targetType: 'item',
+    targetId: 'walkIn1',
+    summary: 'Logged walk-in found glasses case at Main Gate.',
+    createdAt: serverTimestamp(),
+  });
+  await assertSucceeds(intakeBatch.commit());
+
+  // Denied: students cannot read private/intake; security cannot overwrite loggedByUid or delete private/intake
+  await assertFails(getDoc(doc(finderDb, 'items/walkIn1/private/intake')));
+  await assertFails(
+    updateDoc(doc(secDb, 'items/walkIn1/private/intake'), {
+      loggedByUid: FINDER_UID,
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertFails(deleteDoc(doc(secDb, 'items/walkIn1/private/intake')));
+
+  // Denied: security cannot jump open -> verified without claim, log item_deleted, or forge CSV formula summary
+  await assertFails(
+    updateDoc(doc(secDb, 'items/openDeskForHandover'), {
+      status: 'verified',
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(secDb, 'auditLogs/item_deleted_openDeskForHandover'), {
+      action: 'item_deleted',
+      actorId: SEC_UID,
+      actorRole: 'security',
+      targetType: 'item',
+      targetId: 'openDeskForHandover',
+      summary: 'Unauthorized delete log attempt.',
+      createdAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(finderDb, `auditLogs/claim_rejected_firstRejectItem_${CLAIMANT_UID}_2`), {
+      action: 'claim_rejected',
+      actorId: FINDER_UID,
+      actorRole: 'student',
+      targetType: 'claim',
+      targetId: `firstRejectItem_${CLAIMANT_UID}`,
+      summary: 'Tried _2 log without resubmission.',
+      createdAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(masterDb, 'auditLogs/items_expired_formula'), {
+      action: 'items_expired',
+      actorId: MASTER_UID,
+      actorRole: 'admin',
+      targetType: 'item',
+      targetId: 'batch_2026_12_31',
+      summary: '=CMD("calc")',
+      createdAt: serverTimestamp(),
+    })
+  );
+  await assertSucceeds(
+    setDoc(doc(masterDb, 'auditLogs/items_expired_batch_1'), {
+      action: 'items_expired',
+      actorId: MASTER_UID,
+      actorRole: 'admin',
+      targetType: 'item',
+      targetId: 'batch_2026_12_31',
+      summary: 'Expired 12 stale notices past 60 days.',
+      createdAt: serverTimestamp(),
+    })
+  );
+
+  // Allowed: security safe metadata edit + atomic item_edited audit log
+  const editBatch = writeBatch(secDb);
+  editBatch.update(doc(secDb, 'items/openDeskForHandover'), {
+    color: 'Navy Blue',
+    refCode: 'NF-2026-0043',
+    updatedAt: serverTimestamp(),
+  });
+  editBatch.set(doc(secDb, 'auditLogs/item_edited_openDeskForHandover_1'), {
+    action: 'item_edited',
+    actorId: SEC_UID,
+    actorRole: 'security',
+    targetType: 'item',
+    targetId: 'openDeskForHandover',
+    summary: 'Corrected bottle color and ref tag.',
+    createdAt: serverTimestamp(),
+  });
+  await assertSucceeds(editBatch.commit());
+
+  // Allowed: security direct desk handover (open -> returned + direct_handover audit log + private/intake receipt)
+  const handoverBatch = writeBatch(secDb);
+  handoverBatch.update(doc(secDb, 'items/openDeskForHandover'), {
+    status: 'returned',
+    updatedAt: serverTimestamp(),
+  });
+  handoverBatch.set(doc(secDb, 'items/openDeskForHandover/private/intake'), {
+    loggedByUid: SEC_UID,
+    handoverMethod: 'student_id',
+    collectorName: 'Verified Owner',
+    collectorIdRef: 'ID-CHECKED',
+    handedOverByUid: SEC_UID,
+    handedOverAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  handoverBatch.set(doc(secDb, 'auditLogs/direct_handover_openDeskForHandover'), {
+    action: 'direct_handover',
+    actorId: SEC_UID,
+    actorRole: 'security',
+    targetType: 'item',
+    targetId: 'openDeskForHandover',
+    summary: 'Direct desk handover verified via student ID.',
+    createdAt: serverTimestamp(),
+  });
+  await assertSucceeds(handoverBatch.commit());
+
+  // Denied: security unfiltered auditLogs list (must exclude role_changed)
+  await assertFails(getDocs(query(collection(secDb, 'auditLogs'), orderBy('createdAt', 'desc'), limit(20))));
+  await assertSucceeds(
+    getDocs(
+      query(
+        collection(secDb, 'auditLogs'),
+        where('action', 'in', [
+          'custody_confirmed',
+          'claim_approved',
+          'claim_rejected',
+          'item_returned',
+          'item_deleted',
+          'item_logged',
+          'item_edited',
+          'items_expired',
+          'direct_handover',
+        ]),
+        orderBy('createdAt', 'desc'),
+        limit(20)
+      )
+    )
+  );
+
+  // /stats/campus: admin writes, staff reads, student denied
+  await assertSucceeds(
+    setDoc(doc(masterDb, 'stats/campus'), {
+      totalItems: 10,
+      totalFound: 6,
+      foundReturned: 2,
+      totalReturned: 3,
+      custodyCount: 4,
+      awaitingCustodyCount: 1,
+      pendingClaimsCount: 2,
+      updatedAt: serverTimestamp(),
+      updatedByUid: MASTER_UID,
+    })
+  );
+  await assertSucceeds(getDoc(doc(secDb, 'stats/campus')));
+  await assertFails(getDoc(doc(finderDb, 'stats/campus')));
+  await assertFails(
+    setDoc(doc(secDb, 'stats/campus'), {
+      totalItems: 99,
+      totalFound: 6,
+      foundReturned: 2,
+      totalReturned: 3,
+      custodyCount: 4,
+      awaitingCustodyCount: 1,
+      pendingClaimsCount: 2,
+      updatedAt: serverTimestamp(),
+      updatedByUid: SEC_UID,
+    })
+  );
+});
+
+test('M1-R regressions: multiline RE2 (?s) bans, pendingClaimCount deleteField on transitions, custody_confirmed ID, direct_handover pre-state/custody/replay, and mixed-dot Storage traversal', async () => {
+  const SEC_UID = 'securityM1r01';
+  const SEC_EMAIL = 'm1r.security@nileuniversity.edu.ng';
+  const now = new Date();
+  const baseBucket = 'https://firebasestorage.googleapis.com/v0/b/kempt-coyote-nc70r.firebasestorage.app/o/items%2F';
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const adminDb = ctx.firestore();
+    await setDoc(doc(adminDb, `roles/${SEC_UID}`), {
+      email: SEC_EMAIL,
+      role: 'security',
+      assignedAt: now,
+    });
+    await setDoc(doc(adminDb, 'items/deskClaimReqCount'), {
+      title: 'Desk Calculator',
+      type: 'found',
+      category: 'calculator',
+      description: 'At Main Gate.',
+      location: 'Main Campus Gate',
+      status: 'claim_requested',
+      pendingClaimCount: 2,
+      holdingLocation: 'security_main_gate',
+      custodyStatus: 'confirmed',
+      authorId: FINDER_UID,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await setDoc(doc(adminDb, 'items/deskVerifiedCount'), {
+      title: 'Desk Keys',
+      type: 'found',
+      category: 'keys',
+      description: 'Verified desk item.',
+      location: 'Main Campus Gate',
+      status: 'verified',
+      pendingClaimCount: 1,
+      holdingLocation: 'security_main_gate',
+      custodyStatus: 'confirmed',
+      authorId: FINDER_UID,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await setDoc(doc(adminDb, 'items/peerClaimReqCount'), {
+      title: 'Peer Charger',
+      type: 'found',
+      category: 'power_bank',
+      description: 'Held by finder.',
+      location: 'Block C',
+      status: 'claim_requested',
+      pendingClaimCount: 2,
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await setDoc(doc(adminDb, 'items/peerVerifiedCount'), {
+      title: 'Peer Bottle',
+      type: 'found',
+      category: 'water_bottle',
+      description: 'Verified peer item.',
+      location: 'Block C',
+      status: 'verified',
+      pendingClaimCount: 1,
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await setDoc(doc(adminDb, 'items/deskConfirmTarget'), {
+      title: 'Desk Glasses',
+      type: 'found',
+      category: 'glasses_watch',
+      description: 'Awaiting drop-off.',
+      location: 'Main Campus Gate',
+      status: 'open',
+      holdingLocation: 'security_main_gate',
+      custodyStatus: 'awaiting_dropoff',
+      authorId: SEC_UID,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await setDoc(doc(adminDb, 'items/deskAwaitingHandover'), {
+      title: 'Desk Umbrella',
+      type: 'found',
+      category: 'umbrella',
+      description: 'Awaiting physical check-in.',
+      location: 'Main Campus Gate',
+      status: 'open',
+      holdingLocation: 'security_main_gate',
+      custodyStatus: 'awaiting_dropoff',
+      authorId: SEC_UID,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await setDoc(doc(adminDb, 'items/deskVerifiedNoDirect'), {
+      title: 'Desk Earbuds',
+      type: 'found',
+      category: 'earbuds_audio',
+      description: 'Already verified.',
+      location: 'Main Campus Gate',
+      status: 'verified',
+      holdingLocation: 'security_main_gate',
+      custodyStatus: 'confirmed',
+      authorId: SEC_UID,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await setDoc(doc(adminDb, 'items/deskAlreadyReturned'), {
+      title: 'Desk Book',
+      type: 'found',
+      category: 'books_notes',
+      description: 'Already returned.',
+      location: 'Main Campus Gate',
+      status: 'returned',
+      holdingLocation: 'security_main_gate',
+      custodyStatus: 'confirmed',
+      authorId: SEC_UID,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await setDoc(doc(adminDb, 'items/deskReopenedAfterDirect'), {
+      title: 'Desk Reopened Bag',
+      type: 'found',
+      category: 'bag_backpack',
+      description: 'Reopened by admin after prior direct handover.',
+      location: 'Main Campus Gate',
+      status: 'open',
+      holdingLocation: 'security_main_gate',
+      custodyStatus: 'confirmed',
+      authorId: SEC_UID,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await setDoc(doc(adminDb, 'auditLogs/direct_handover_deskReopenedAfterDirect'), {
+      action: 'direct_handover',
+      actorId: SEC_UID,
+      actorRole: 'security',
+      targetType: 'item',
+      targetId: 'deskReopenedAfterDirect',
+      summary: 'Prior direct handover log.',
+      createdAt: now,
+    });
+    await setDoc(doc(adminDb, 'items/legacyMixedDot'), {
+      title: 'Legacy Photo Item',
+      type: 'found',
+      category: 'other',
+      description: 'Legacy record with mixed dot traversal.',
+      location: 'Block A',
+      status: 'open',
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      imageUrl: `${baseBucket}foo.%2ebar.jpg?alt=media`,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await setDoc(doc(adminDb, 'items/legacyMixedDotRev'), {
+      title: 'Legacy Photo Item Rev',
+      type: 'found',
+      category: 'other',
+      description: 'Legacy record with reverse mixed dot traversal.',
+      location: 'Block A',
+      status: 'open',
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      imageUrl: `${baseBucket}foo%2e.bar.jpg?alt=media`,
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+
+  const finderDb = testEnv.authenticatedContext(FINDER_UID, verifiedToken(FINDER_EMAIL)).firestore();
+  const secDb = testEnv.authenticatedContext(SEC_UID, verifiedToken(SEC_EMAIL)).firestore();
+  const masterDb = testEnv.authenticatedContext(MASTER_UID, verifiedToken(MASTER_EMAIL)).firestore();
+
+  // Finding 1: multiline email and '@' bypasses rejected; "Left @ Block C" still allowed
+  await assertFails(
+    setDoc(doc(finderDb, 'items/multilineEmailDesc'), {
+      title: 'Blue Bag',
+      type: 'found',
+      category: 'bag_backpack',
+      description: 'Dropped near hostel\nCall me: victim@gmail.com',
+      location: 'Block A',
+      status: 'open',
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(finderDb, 'items/multilineAtTitle'), {
+      title: 'Blue Bag\nalice@example.com',
+      type: 'found',
+      category: 'bag_backpack',
+      description: 'No email here.',
+      location: 'Block A',
+      status: 'open',
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(finderDb, 'items/multilineAtLoc'), {
+      title: 'Blue Bag',
+      type: 'found',
+      category: 'bag_backpack',
+      description: 'No email here.',
+      location: 'Block A\n@room',
+      status: 'open',
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(finderDb, 'items/multilineAtBrand'), {
+      title: 'Blue Bag',
+      type: 'found',
+      category: 'bag_backpack',
+      description: 'No email here.',
+      location: 'Block A',
+      brand: 'Nike\n@shop',
+      status: 'open',
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(finderDb, 'items/multilineAtColor'), {
+      title: 'Blue Bag',
+      type: 'found',
+      category: 'bag_backpack',
+      description: 'No email here.',
+      location: 'Block A',
+      color: 'Black\n@tag',
+      status: 'open',
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertSucceeds(
+    setDoc(doc(finderDb, 'items/legitAtDescription'), {
+      title: 'Blue Bag',
+      type: 'found',
+      category: 'bag_backpack',
+      description: 'Left @ Block C',
+      location: 'Block C',
+      status: 'open',
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(masterDb, 'auditLogs/items_expired_multiline_formula'), {
+      action: 'items_expired',
+      actorId: MASTER_UID,
+      actorRole: 'admin',
+      targetType: 'item',
+      targetId: 'batch_nl_1',
+      summary: '=CMD|calc\nsecond line',
+      createdAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(masterDb, 'auditLogs/items_expired_leading_nl'), {
+      action: 'items_expired',
+      actorId: MASTER_UID,
+      actorRole: 'admin',
+      targetType: 'item',
+      targetId: 'batch_nl_2',
+      summary: '\n=CMD|calc',
+      createdAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(masterDb, 'auditLogs/items_expired_multiline_at'), {
+      action: 'items_expired',
+      actorId: MASTER_UID,
+      actorRole: 'admin',
+      targetType: 'item',
+      targetId: 'batch_nl_3',
+      summary: 'Expired batch\nowner@nileuniversity.edu.ng',
+      createdAt: serverTimestamp(),
+    })
+  );
+
+  // Finding 2: pendingClaimCount deleteField() bypass blocked on Security & owner status transitions
+  await assertFails(
+    updateDoc(doc(secDb, 'items/deskClaimReqCount'), {
+      status: 'verified',
+      pendingClaimCount: deleteField(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    updateDoc(doc(secDb, 'items/deskClaimReqCount'), {
+      status: 'open',
+      pendingClaimCount: deleteField(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+  const badDirectDeleteCount = writeBatch(secDb);
+  badDirectDeleteCount.update(doc(secDb, 'items/deskClaimReqCount'), {
+    status: 'returned',
+    pendingClaimCount: deleteField(),
+    updatedAt: serverTimestamp(),
+  });
+  badDirectDeleteCount.set(doc(secDb, 'auditLogs/direct_handover_deskClaimReqCount'), {
+    action: 'direct_handover',
+    actorId: SEC_UID,
+    actorRole: 'security',
+    targetType: 'item',
+    targetId: 'deskClaimReqCount',
+    summary: 'Tried deleting pendingClaimCount on direct handover.',
+    createdAt: serverTimestamp(),
+  });
+  await assertFails(badDirectDeleteCount.commit());
+
+  const okDirectZeroCount = writeBatch(secDb);
+  okDirectZeroCount.update(doc(secDb, 'items/deskClaimReqCount'), {
+    status: 'returned',
+    pendingClaimCount: 0,
+    updatedAt: serverTimestamp(),
+  });
+  okDirectZeroCount.set(doc(secDb, 'auditLogs/direct_handover_deskClaimReqCount'), {
+    action: 'direct_handover',
+    actorId: SEC_UID,
+    actorRole: 'security',
+    targetType: 'item',
+    targetId: 'deskClaimReqCount',
+    summary: 'Direct desk handover with pendingClaimCount zeroed.',
+    createdAt: serverTimestamp(),
+  });
+  await assertSucceeds(okDirectZeroCount.commit());
+
+  await assertFails(
+    updateDoc(doc(secDb, 'items/deskVerifiedCount'), {
+      status: 'returned',
+      pendingClaimCount: deleteField(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertSucceeds(
+    updateDoc(doc(secDb, 'items/deskVerifiedCount'), {
+      status: 'returned',
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  await assertFails(
+    updateDoc(doc(finderDb, 'items/peerClaimReqCount'), {
+      status: 'verified',
+      pendingClaimCount: deleteField(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    updateDoc(doc(finderDb, 'items/peerClaimReqCount'), {
+      status: 'open',
+      pendingClaimCount: deleteField(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertSucceeds(
+    updateDoc(doc(finderDb, 'items/peerClaimReqCount'), {
+      status: 'verified',
+      pendingClaimCount: 0,
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    updateDoc(doc(finderDb, 'items/peerVerifiedCount'), {
+      status: 'returned',
+      pendingClaimCount: deleteField(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertSucceeds(
+    updateDoc(doc(finderDb, 'items/peerVerifiedCount'), {
+      status: 'returned',
+      pendingClaimCount: 0,
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // Finding 3: deterministic custody_confirmed logId & direct_handover pre-state / custodyStatus / replay checks
+  await assertSucceeds(
+    updateDoc(doc(secDb, 'items/deskConfirmTarget'), {
+      custodyStatus: 'confirmed',
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(secDb, 'auditLogs/custody_confirmed_random_1'), {
+      action: 'custody_confirmed',
+      actorId: SEC_UID,
+      actorRole: 'security',
+      targetType: 'item',
+      targetId: 'deskConfirmTarget',
+      summary: 'Non-deterministic custody log ID must fail.',
+      createdAt: serverTimestamp(),
+    })
+  );
+  await assertSucceeds(
+    setDoc(doc(secDb, 'auditLogs/custody_confirmed_deskConfirmTarget'), {
+      action: 'custody_confirmed',
+      actorId: SEC_UID,
+      actorRole: 'security',
+      targetType: 'item',
+      targetId: 'deskConfirmTarget',
+      summary: 'Confirmed physical custody at Main Gate.',
+      createdAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(secDb, 'auditLogs/custody_confirmed_deskConfirmTarget'), {
+      action: 'custody_confirmed',
+      actorId: SEC_UID,
+      actorRole: 'security',
+      targetType: 'item',
+      targetId: 'deskConfirmTarget',
+      summary: 'Duplicate custody log must fail.',
+      createdAt: serverTimestamp(),
+    })
+  );
+
+  const badPreStateVerified = writeBatch(masterDb);
+  badPreStateVerified.update(doc(masterDb, 'items/deskVerifiedNoDirect'), {
+    status: 'returned',
+    updatedAt: serverTimestamp(),
+  });
+  badPreStateVerified.set(doc(masterDb, 'auditLogs/direct_handover_deskVerifiedNoDirect'), {
+    action: 'direct_handover',
+    actorId: MASTER_UID,
+    actorRole: 'admin',
+    targetType: 'item',
+    targetId: 'deskVerifiedNoDirect',
+    summary: 'Cannot direct_handover a verified item.',
+    createdAt: serverTimestamp(),
+  });
+  await assertFails(badPreStateVerified.commit());
+
+  const badPreStateReturned = writeBatch(masterDb);
+  badPreStateReturned.update(doc(masterDb, 'items/deskAlreadyReturned'), {
+    status: 'returned',
+    updatedAt: serverTimestamp(),
+  });
+  badPreStateReturned.set(doc(masterDb, 'auditLogs/direct_handover_deskAlreadyReturned'), {
+    action: 'direct_handover',
+    actorId: MASTER_UID,
+    actorRole: 'admin',
+    targetType: 'item',
+    targetId: 'deskAlreadyReturned',
+    summary: 'Cannot direct_handover an already-returned item.',
+    createdAt: serverTimestamp(),
+  });
+  await assertFails(badPreStateReturned.commit());
+
+  const badAwaitingDirect = writeBatch(secDb);
+  badAwaitingDirect.update(doc(secDb, 'items/deskAwaitingHandover'), {
+    status: 'returned',
+    updatedAt: serverTimestamp(),
+  });
+  badAwaitingDirect.set(doc(secDb, 'auditLogs/direct_handover_deskAwaitingHandover'), {
+    action: 'direct_handover',
+    actorId: SEC_UID,
+    actorRole: 'security',
+    targetType: 'item',
+    targetId: 'deskAwaitingHandover',
+    summary: 'Missing custodyStatus confirmed.',
+    createdAt: serverTimestamp(),
+  });
+  await assertFails(badAwaitingDirect.commit());
+
+  const okAwaitingDirect = writeBatch(secDb);
+  okAwaitingDirect.update(doc(secDb, 'items/deskAwaitingHandover'), {
+    status: 'returned',
+    custodyStatus: 'confirmed',
+    updatedAt: serverTimestamp(),
+  });
+  okAwaitingDirect.set(doc(secDb, 'auditLogs/direct_handover_deskAwaitingHandover'), {
+    action: 'direct_handover',
+    actorId: SEC_UID,
+    actorRole: 'security',
+    targetType: 'item',
+    targetId: 'deskAwaitingHandover',
+    summary: 'Confirmed custody and handed over umbrella.',
+    createdAt: serverTimestamp(),
+  });
+  await assertSucceeds(okAwaitingDirect.commit());
+
+  await assertFails(
+    updateDoc(doc(secDb, 'items/deskReopenedAfterDirect'), {
+      status: 'returned',
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // Finding 5: legacy Storage URL mixed dot traversal (.%2e and %2e.) rejected
+  await assertFails(
+    updateDoc(doc(finderDb, 'items/legacyMixedDot'), {
+      description: 'Should fail mixed dot check.',
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    updateDoc(doc(finderDb, 'items/legacyMixedDotRev'), {
+      description: 'Should fail reverse mixed dot check.',
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(finderDb, 'items/newMixedDotUrl'), {
+      title: 'Traversal Attempt',
+      type: 'found',
+      category: 'other',
+      description: 'Bad URL.',
+      location: 'Block A',
+      status: 'open',
+      holdingLocation: 'finder_holding',
+      authorId: FINDER_UID,
+      imageUrl: `${baseBucket}${FINDER_UID}%2FnewMixedDotUrl%2Fphoto.%2e.jpg?alt=media`,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+});
