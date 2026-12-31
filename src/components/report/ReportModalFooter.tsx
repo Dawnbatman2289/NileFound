@@ -32,7 +32,7 @@ export const ReportModalFooter: React.FC<ReportModalFooterProps> = ({
     <button
       type="button"
       onClick={onSaveDraft}
-      className="text-sm font-medium text-[#5C554C] dark:text-[#A8A095] hover:text-[#0F6E6E] dark:hover:text-[#199595] flex items-center gap-1.5 cursor-pointer min-h-[44px] py-2"
+      className="text-sm font-medium text-[#5C554C] dark:text-[#A8A095] hover:text-[var(--color-accent-ink)] flex items-center gap-1.5 cursor-pointer min-h-[44px] py-2"
     >
       <Save className="w-4 h-4" />
       <span>Save Offline Draft</span>

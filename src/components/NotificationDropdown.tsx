@@ -6,7 +6,7 @@
  * Lightweight notification list with relative timestamps, unread count, and item links.
  */
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Bell, CheckCheck, X } from 'lucide-react';
 import { CampusNotification } from '../types/index.ts';
 import { formatRelativeTime } from '../utils/dateFormatter.ts';
@@ -31,9 +31,21 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({
   triggerRef,
 }) => {
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const [mobileTopPx, setMobileTopPx] = useState<number>(102);
 
   useEffect(() => {
     if (!isOpen) return;
+
+    const updateTop = () => {
+      const header = triggerRef?.current?.closest('header');
+      if (header) {
+        const bottom = Math.ceil(header.getBoundingClientRect().bottom);
+        setMobileTopPx(bottom + 6);
+      }
+    };
+    updateTop();
+    window.addEventListener('resize', updateTop);
+    const focusTimer = window.setTimeout(() => dropdownRef.current?.focus(), 0);
 
     const handleOutsideClick = (e: MouseEvent | TouchEvent) => {
       const target = e.target as Node;
@@ -47,7 +59,9 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
         onClose();
+        window.setTimeout(() => triggerRef?.current?.focus(), 0);
       }
     };
 
@@ -56,6 +70,8 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({
     document.addEventListener('keydown', handleKeyDown);
 
     return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener('resize', updateTop);
       document.removeEventListener('mousedown', handleOutsideClick);
       document.removeEventListener('touchstart', handleOutsideClick);
       document.removeEventListener('keydown', handleKeyDown);
@@ -98,7 +114,7 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({
       case 'match_alert':
         return 'bg-[#FEF7E9] dark:bg-[#2B210A] text-[#7A5000] dark:text-[#F9CF7C] border-[#E8A317]/40';
       case 'chat_message':
-        return 'bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[#0F6E6E] dark:text-[#199595] border-[#0F6E6E]/30';
+        return 'bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[var(--color-accent-ink)] border-[#0F6E6E]/30';
       default:
         return 'bg-[#FAF6EF] dark:bg-[#1E1C18] text-[#4A443C] dark:text-[#CEC7BB] border-[#C4BBAF] dark:border-[#3E3931]';
     }
@@ -107,8 +123,9 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({
   return (
     <div
       ref={dropdownRef}
-      className="fixed left-3 right-3 top-16 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 sm:max-w-sm bg-white dark:bg-[#1E1C18] text-[#1F1B16] dark:text-[#F5F1EA] rounded-[12px] shadow-lg border border-[#C4BBAF] dark:border-[#3E3931] z-50 overflow-hidden flex flex-col min-w-0"
-      style={{ maxHeight: '70dvh' }}
+      tabIndex={-1}
+      className="fixed left-3 right-3 top-[var(--notif-top,102px)] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 sm:max-w-sm bg-white dark:bg-[#1E1C18] text-[#1F1B16] dark:text-[#F5F1EA] rounded-[12px] shadow-xl border border-[#C4BBAF] dark:border-[#3E3931] z-50 overflow-hidden flex flex-col min-w-0 outline-none"
+      style={{ '--notif-top': `${mobileTopPx}px`, maxHeight: 'calc(100dvh - 7.5rem)' } as React.CSSProperties}
       role="region"
       aria-label="Campus Notifications"
     >
@@ -129,7 +146,7 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({
             <button
               type="button"
               onClick={onMarkAllAsRead}
-              className="text-xs text-[#0F6E6E] dark:text-[#199595] hover:underline font-medium flex items-center gap-1 min-h-[44px] px-1 cursor-pointer"
+              className="text-xs text-[var(--color-accent-ink)] hover:underline font-medium flex items-center gap-1 min-h-[44px] px-1 cursor-pointer"
               title="Mark all as read"
             >
               <CheckCheck className="w-3.5 h-3.5" />
@@ -138,7 +155,10 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({
           )}
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => {
+              onClose();
+              window.setTimeout(() => triggerRef?.current?.focus(), 0);
+            }}
             className="text-[#5C554C] dark:text-[#A8A095] hover:text-[#1F1B16] dark:hover:text-[#F5F1EA] p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[10px] cursor-pointer"
             aria-label="Close notifications"
           >
@@ -150,7 +170,7 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({
       <div className="flex-1 overflow-y-auto divide-y divide-[#C4BBAF] dark:divide-[#3E3931]">
         {notifications.length === 0 ? (
           <div className="py-12 px-6 text-center space-y-3">
-            <div className="w-10 h-10 rounded-full bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931] flex items-center justify-center mx-auto text-[#0F6E6E] dark:text-[#199595]">
+            <div className="w-10 h-10 rounded-full bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931] flex items-center justify-center mx-auto text-[var(--color-accent-ink)]">
               <Bell className="w-5 h-5" />
             </div>
             <div className="space-y-1">
@@ -179,7 +199,7 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({
                 <div className="pt-1.5 shrink-0">
                   <span
                     className={`block w-2 h-2 rounded-full ${
-                      isUnread ? 'bg-[#0F6E6E] dark:bg-[#199595]' : 'bg-transparent'
+                      isUnread ? 'bg-[#0F6E6E] dark:bg-[#3BB5B5]' : 'bg-transparent'
                     }`}
                   />
                 </div>

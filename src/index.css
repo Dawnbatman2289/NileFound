@@ -2,6 +2,47 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* WOFF2-only font faces eliminate ~98 KB of redundant legacy .woff assets */
+@font-face {
+  font-family: 'DM Sans';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('@fontsource/dm-sans/files/dm-sans-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'DM Sans';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url('@fontsource/dm-sans/files/dm-sans-latin-500-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'DM Sans';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url('@fontsource/dm-sans/files/dm-sans-latin-700-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Fraunces';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url('@fontsource/fraunces/files/fraunces-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Fraunces';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url('@fontsource/fraunces/files/fraunces-latin-700-normal.woff2') format('woff2');
+}
+
 @theme {
   --font-serif: 'Fraunces', Georgia, serif;
   --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
@@ -10,6 +51,7 @@
   --color-ink: #1F1B16;
   --color-border: #C4BBAF;
   --color-accent: #0F6E6E;
+  --color-accent-ink: #0F6E6E;
   --color-lost-bg: #FEF7E9;
   --color-found-bg: #EDF7F1;
 }
@@ -20,7 +62,7 @@
   }
 
   :root {
-    color-scheme: light;
+    color-scheme: light dark;
     --font-heading: 'Fraunces', Georgia, serif;
     --font-body: 'DM Sans', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 
@@ -34,10 +76,17 @@
     --color-border: #C4BBAF;
     --color-border-dark: #857C70;
 
-    /* Main Accent: Deep Teal */
+    /* Main Accent: Deep Teal (button fill #0F6E6E = 6.04:1 w/ white) */
     --color-accent: #0F6E6E;
+    --color-accent-ink: #0F6E6E;
     --color-accent-hover: #0C5656;
     --color-accent-light: #E7F3F3;
+
+    /* Elevation shadows */
+    --shadow-card: 0 1px 2px rgba(31, 27, 22, 0.04), 0 8px 24px rgba(31, 27, 22, 0.045);
+    --shadow-card-hover: 0 2px 6px rgba(31, 27, 22, 0.06), 0 14px 30px rgba(31, 27, 22, 0.08);
+    --scrollbar-track: #FAF6EF;
+    --scrollbar-thumb: #C4BBAF;
 
     /* Item Category Stamps */
     --color-lost: #E8A317;
@@ -51,6 +100,14 @@
     --color-found-border: #2F7D4F;
   }
 
+  :root:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+
+  :root:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
   .dark {
     color-scheme: dark;
     --color-paper: #141311;
@@ -62,9 +119,17 @@
     --color-border: #3E3931;
     --color-border-dark: #787065;
 
-    --color-accent: #199595;
-    --color-accent-hover: #22A8A8;
+    /* Keep button fill #0F6E6E (6.04:1 w/ white); use #3BB5B5 for accent text (5.92:1 on #0D2D2D) */
+    --color-accent: #0F6E6E;
+    --color-accent-ink: #3BB5B5;
+    --color-accent-hover: #0C5656;
     --color-accent-light: #0D2D2D;
+
+    /* Dark elevation: crisp top hairline + deep shadow */
+    --shadow-card: 0 1px 0 rgba(255, 248, 235, 0.04) inset, 0 8px 24px rgba(0, 0, 0, 0.35);
+    --shadow-card-hover: 0 1px 0 rgba(255, 248, 235, 0.07) inset, 0 14px 32px rgba(0, 0, 0, 0.5);
+    --scrollbar-track: #141311;
+    --scrollbar-thumb: #554E44;
 
     --color-lost: #F0B336;
     --color-lost-ink: #F9CF7C;
@@ -91,6 +156,8 @@
   html {
     max-width: 100%;
     overflow-x: clip;
+    accent-color: var(--color-accent-ink);
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
   }
 
   img {
@@ -155,13 +222,19 @@
   background-color: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: 12px;
-  box-shadow: 0 1px 2px rgba(31, 27, 22, 0.03), 0 8px 24px rgba(31, 27, 22, 0.035);
-  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+  box-shadow: var(--shadow-card);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 380px;
+}
+
+/* Exempt above-the-fold LCP cards from deferred layout/paint per MWG guidance */
+.notice-card-lcp {
+  content-visibility: visible;
 }
 
 .notice-card:hover {
   border-color: var(--color-border-dark);
-  box-shadow: 0 2px 4px rgba(31, 27, 22, 0.04), 0 14px 30px rgba(31, 27, 22, 0.07);
+  box-shadow: var(--shadow-card-hover);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -249,7 +322,7 @@
 @keyframes toastSlideIn {
   from {
     opacity: 0;
-    transform: translate3d(0, -10px, 0) scale(0.98);
+    transform: translate3d(0, 12px, 0) scale(0.98);
   }
   to {
     opacity: 1;
@@ -286,14 +359,9 @@ input, select, textarea {
   transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
 }
 
-select, option {
+select, option, .dark select, .dark select option {
   background-color: var(--color-surface);
   color: var(--color-ink);
-}
-
-.dark select, .dark select option {
-  background-color: #1E1C18;
-  color: #F5F1EA;
 }
 
 input:hover, select:hover, textarea:hover {
@@ -301,7 +369,7 @@ input:hover, select:hover, textarea:hover {
 }
 
 input:focus, select:focus, textarea:focus {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 14%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent-ink) 18%, transparent);
 }
 
 button:disabled {
@@ -314,23 +382,105 @@ button:disabled {
 }
 
 /* Visible focus outline */
-button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
-  outline: 2px solid var(--color-accent);
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--color-accent-ink);
   outline-offset: 2px;
 }
 
-/* Minimal subtle scrollbar */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+/* Legacy scrollbar fallback for browsers without scrollbar-color */
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-border-dark);
+  }
 }
-::-webkit-scrollbar-track {
-  background: var(--color-paper);
+
+/* Clean monochrome print layout for Intake Bag Tags, Handover Receipts & Claim Pickup Tickets */
+@page {
+  margin: 10mm;
 }
-::-webkit-scrollbar-thumb {
-  background: var(--color-border);
-  border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: var(--color-border-dark);
+
+@media print {
+  :root, .dark {
+    color-scheme: light !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  html, body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  header,
+  footer,
+  nav,
+  .no-print,
+  .print-hide {
+    display: none !important;
+  }
+
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: none !important;
+  }
+
+  dialog[open] {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: 105mm !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 auto !important;
+    border: 1.5px solid #000000 !important;
+    border-radius: 4px !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    padding: 12px !important;
+  }
+
+  dialog::backdrop {
+    display: none !important;
+  }
+
+  .print-sheet {
+    width: 100% !important;
+    max-width: 105mm !important;
+    margin: 0 auto !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    border: 1.5px solid #000000 !important;
+    border-radius: 4px !important;
+    padding: 12px !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+
+  .print-sheet * {
+    color: #000000 !important;
+    border-color: #000000 !important;
+    box-shadow: none !important;
+  }
+
+  .print-sheet-80mm {
+    max-width: 78mm !important;
+    padding: 8px !important;
+    font-size: 11pt !important;
+  }
 }

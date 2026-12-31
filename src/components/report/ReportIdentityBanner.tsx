@@ -39,7 +39,7 @@ export const ReportIdentityBanner: React.FC<ReportIdentityBannerProps> = ({
     {currentUser ? (
       <div className="bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931] px-3.5 py-2.5 rounded-[10px] text-sm flex items-center justify-between gap-2">
         <span className="text-[#4A443C] dark:text-[#CEC7BB]">Reporting as:</span>
-        <span className="font-medium text-[#0F6E6E] dark:text-[#199595] flex items-center gap-1.5 truncate">
+        <span className="font-medium text-[var(--color-accent-ink)] flex items-center gap-1.5 truncate">
           <CheckCircle className="w-4 h-4 shrink-0" />
           <span className="truncate">{currentUser.name}</span>
           <span className="text-xs px-1.5 py-0.5 rounded bg-white dark:bg-[#1E1C18] border border-[#C4BBAF] dark:border-[#3E3931] text-[#4A443C] dark:text-[#CEC7BB]">
@@ -50,7 +50,7 @@ export const ReportIdentityBanner: React.FC<ReportIdentityBannerProps> = ({
     ) : (
       <div className="bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931] p-3.5 rounded-[10px] text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div className="flex items-center gap-2">
-          <Lock className="w-4 h-4 text-[#0F6E6E] dark:text-[#199595] shrink-0" />
+          <Lock className="w-4 h-4 text-[var(--color-accent-ink)] shrink-0" />
           <span className="text-[#4A443C] dark:text-[#CEC7BB]">Sign in required to publish notices and get updates.</span>
         </div>
         <button
@@ -74,7 +74,7 @@ export const ReportIdentityBanner: React.FC<ReportIdentityBannerProps> = ({
     )}
 
     {saveNotice && (
-      <div role="status" className="text-sm bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[#0F6E6E] dark:text-[#199595] border border-[#0F6E6E]/30 p-3 rounded-[10px] flex items-center gap-2">
+      <div role="status" className="text-sm bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[var(--color-accent-ink)] border border-[#0F6E6E]/30 p-3 rounded-[10px] flex items-center gap-2">
         <CheckCircle className="w-4 h-4 shrink-0" />
         <span>{saveNotice}</span>
       </div>
@@ -93,7 +93,7 @@ export const ReportIdentityBanner: React.FC<ReportIdentityBannerProps> = ({
     {isOfficer && (
       <div className="bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931] rounded-[10px] p-3 space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-[#0F6E6E] dark:text-[#199595]">
+          <span className="text-xs font-semibold text-[var(--color-accent-ink)]">
             Quick Officer Intake
           </span>
           <span className="text-xs text-[#5C554C] dark:text-[#A8A095]">1-tap gate custody fill</span>

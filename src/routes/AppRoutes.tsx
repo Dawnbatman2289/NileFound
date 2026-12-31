@@ -5,7 +5,7 @@
  * Route views, status banners, dev persona bar, and lazy page rendering.
  */
 
-import React, { lazy, Suspense, useCallback } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect } from 'react';
 import { FeedView } from '../components/FeedView.tsx';
 import { getAppTabTransitionClass } from '../utils/chat.ts';
 import { useAppContext } from '../providers/AppContext.tsx';
@@ -15,6 +15,46 @@ const MyActivityView = lazy(() => import('../components/MyActivityView.tsx').the
 const PublicItemPreviewCard = lazy(() => import('../components/PublicItemPreviewCard.tsx').then((m) => ({ default: m.PublicItemPreviewCard })));
 const LoginPage = lazy(() => import('../components/LoginPage.tsx').then((m) => ({ default: m.LoginPage })));
 
+const FeedLoadingSkeleton: React.FC = () => (
+  <div role="status" aria-live="polite" className="space-y-5">
+    <span className="sr-only">Loading Nile University campus notice board…</span>
+    <div className="rounded-[12px] border border-[#C4BBAF] dark:border-[#3E3931] bg-white dark:bg-[#1E1C18] p-4 sm:p-5 animate-pulse flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="space-y-2 flex-1">
+        <div className="h-5 w-48 rounded bg-[#EAE3D7] dark:bg-[#28241F]" />
+        <div className="h-4 w-72 max-w-full rounded bg-[#F0EAE0] dark:bg-[#24211D]" />
+      </div>
+      <div className="h-11 w-32 rounded-[10px] bg-[#EAE3D7] dark:bg-[#28241F] shrink-0" />
+    </div>
+    <div className="rounded-[12px] border border-[#C4BBAF] dark:border-[#3E3931] bg-white dark:bg-[#1E1C18] p-3.5 animate-pulse flex gap-2">
+      <div className="h-11 flex-1 rounded-[10px] bg-[#F0EAE0] dark:bg-[#24211D]" />
+      <div className="h-11 w-28 sm:w-44 rounded-[10px] bg-[#EAE3D7] dark:bg-[#28241F] shrink-0" />
+    </div>
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+      {[0, 1, 2].map((idx) => (
+        <div
+          key={idx}
+          className="rounded-[12px] border border-[#C4BBAF] dark:border-[#3E3931] bg-white dark:bg-[#1E1C18] overflow-hidden animate-pulse"
+        >
+          <div className="h-40 bg-[#EAE3D7] dark:bg-[#28241F]" />
+          <div className="p-4 space-y-3">
+            <div className="h-4 w-24 rounded-full bg-[#F0EAE0] dark:bg-[#24211D]" />
+            <div className="h-5 w-3/4 rounded bg-[#EAE3D7] dark:bg-[#28241F]" />
+            <div className="h-4 w-full rounded bg-[#F0EAE0] dark:bg-[#24211D]" />
+            <div className="h-11 w-full rounded-[10px] bg-[#EAE3D7] dark:bg-[#28241F]" />
+          </div>
+        </div>
+      ))}
+    </div>
+  </div>
+);
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  return Boolean(target.isContentEditable || target.closest('[contenteditable="true"]'));
+}
+
 export const AppStatusBanners: React.FC = () => {
   const { authSession, handleResetAllDemoData } = useAppContext();
 
@@ -23,13 +63,13 @@ export const AppStatusBanners: React.FC = () => {
       {authSession.roleError && (
         <div
           role="alert"
-          className="bg-[#FDF2F2] dark:bg-[#2B0E0E] border-b border-[#F87171]/50 text-[#9B1C1C] dark:text-[#F87171] px-4 py-2.5 text-sm flex flex-wrap items-center justify-between gap-3"
+          className="no-print bg-[#FDF2F2] dark:bg-[#2B0E0E] border-b border-[#F87171]/50 text-[#9B1C1C] dark:text-[#F87171] px-4 py-2.5 text-sm flex flex-wrap items-center justify-between gap-3"
         >
           <span>{authSession.roleError}</span>
           <button
             type="button"
             onClick={authSession.retryRoleCheck}
-            className="min-h-[36px] px-3 rounded-[8px] border border-[#F87171]/50 bg-white dark:bg-[#1E1C18] text-xs font-semibold cursor-pointer"
+            className="min-h-[44px] px-3 rounded-[8px] border border-[#F87171]/50 bg-white dark:bg-[#1E1C18] text-xs font-semibold cursor-pointer"
           >
             Retry role check
           </button>
@@ -39,14 +79,14 @@ export const AppStatusBanners: React.FC = () => {
       {authSession.logoutNotice && (
         <div
           role="status"
-          className="bg-[#FEF7E9] dark:bg-[#2B210A] border-b border-[#E8A317]/40 text-[#7A5000] dark:text-[#F9CF7C] px-4 py-2.5 text-sm"
+          className="no-print bg-[#FEF7E9] dark:bg-[#2B210A] border-b border-[#E8A317]/40 text-[#7A5000] dark:text-[#F9CF7C] px-4 py-2.5 text-sm"
         >
           {authSession.logoutNotice}
         </div>
       )}
 
       {import.meta.env.DEV && authSession.canUsePersonaSimulation && authSession.isSimulating && (
-        <div className="bg-[#FAF6EF] dark:bg-[#1E1C18] border-b border-[#C4BBAF] dark:border-[#3E3931] px-4 py-2.5 text-sm flex flex-wrap items-center justify-between gap-2.5 shadow-xs">
+        <div className="no-print bg-[#FAF6EF] dark:bg-[#1E1C18] border-b border-[#C4BBAF] dark:border-[#3E3931] px-4 py-2.5 text-sm flex flex-wrap items-center justify-between gap-2.5 shadow-xs">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="inline-flex items-center gap-1.5 font-bold text-[#1F1B16] dark:text-[#F5F1EA]">
               <span className="w-2.5 h-2.5 rounded-full bg-[#E8A317]" />
@@ -104,8 +144,10 @@ export const AppRoutes: React.FC = () => {
     showLoginForSharedItem,
     clearSharedItemId,
     lowDataMode,
+    setLowDataMode,
     unreadChatClaimIds,
     authSession,
+    notifState,
     itemsFeed,
     claimsState,
     openReportModal,
@@ -115,7 +157,12 @@ export const AppRoutes: React.FC = () => {
     setEditingItem,
     activeChatTarget,
     isPrivacyModalOpen,
+    isCampusInfoOpen,
+    setIsCampusInfoOpen,
+    isCommandPaletteOpen,
+    setIsCommandPaletteOpen,
     guideModalTab,
+    showToast,
     handleClaimItem,
     handleFoundMatch,
     handleFetchHandoverContact,
@@ -125,10 +172,50 @@ export const AppRoutes: React.FC = () => {
   } = useAppContext();
 
   const hasOpenModal = Boolean(
-    isReportModalOpen || selectedItemForClaim || editingItem || activeChatTarget || isPrivacyModalOpen || guideModalTab
+    isReportModalOpen ||
+      selectedItemForClaim ||
+      editingItem ||
+      activeChatTarget ||
+      isPrivacyModalOpen ||
+      isCampusInfoOpen ||
+      isCommandPaletteOpen ||
+      guideModalTab
   );
 
+  // Global keyboard shortcuts: Cmd/Ctrl+K (palette), / (focus search), N (report item).
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsCommandPaletteOpen((prev) => !prev);
+        return;
+      }
+      if (hasOpenModal || isEditableTarget(e.target) || e.metaKey || e.ctrlKey || e.altKey) {
+        return;
+      }
+      if (e.key === '/') {
+        if (activeTab !== 'feed') {
+          setActiveTab('feed');
+        }
+        e.preventDefault();
+        window.setTimeout(() => {
+          const searchEl = document.getElementById('feed-search-input');
+          searchEl?.focus();
+        }, 20);
+        return;
+      }
+      if (e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        openReportModal(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeTab, hasOpenModal, openReportModal, setActiveTab, setIsCommandPaletteOpen]);
+
   const handleOpenDefaultReport = useCallback(() => openReportModal(null), [openReportModal]);
+  const handleToggleLowDataMode = useCallback(() => setLowDataMode((prev) => !prev), [setLowDataMode]);
+  const handleOpenCampusInfo = useCallback(() => setIsCampusInfoOpen(true), [setIsCampusInfoOpen]);
   const handleOpenDeskReport = useCallback(
     () => openReportModal({ type: 'found', holdingLocation: 'security_main_gate', location: 'Main Campus Gate' }),
     [openReportModal]
@@ -150,12 +237,9 @@ export const AppRoutes: React.FC = () => {
     <>
       <main className="flex-1 max-w-7xl w-full min-w-0 mx-auto p-4 sm:p-6 lg:p-8 pb-24 sm:pb-6 overflow-x-clip">
         {authSession.initializing ? (
-          <div role="status" aria-live="polite" className="min-h-[45vh] flex flex-col items-center justify-center gap-3 text-center">
-            <div className="w-8 h-8 rounded-full border-2 border-[#C4BBAF] dark:border-[#3E3931] border-t-[#0F6E6E] dark:border-t-[#199595] animate-spin" />
-            <p className="text-sm text-[#4A443C] dark:text-[#CEC7BB]">Checking campus sign-in…</p>
-          </div>
+          <FeedLoadingSkeleton />
         ) : sharedItemId && !authSession.currentUser && !showLoginForSharedItem ? (
-          <Suspense fallback={<div className="p-6 text-sm text-[#4A443C] dark:text-[#CEC7BB]">Loading shared notice…</div>}>
+          <Suspense fallback={<FeedLoadingSkeleton />}>
             <PublicItemPreviewCard
               itemId={sharedItemId}
               onSignInToView={navigateToLogin}
@@ -169,6 +253,9 @@ export const AppRoutes: React.FC = () => {
                 items={itemsFeed.mergedItems}
                 claims={claimsState.claims}
                 lowDataMode={lowDataMode}
+                onToggleLowDataMode={handleToggleLowDataMode}
+                onOpenCampusInfo={handleOpenCampusInfo}
+                onShowToast={showToast}
                 itemsError={itemsFeed.itemsError}
                 onRetryLoadItems={itemsFeed.retryLoadItems}
                 onClaimItem={handleClaimItem}
@@ -200,6 +287,7 @@ export const AppRoutes: React.FC = () => {
                   isDemoMode={authSession.isDemoMode}
                   items={itemsFeed.mergedItems}
                   claims={claimsState.claims}
+                  notifications={notifState.notifications}
                   unreadChatClaimIds={unreadChatClaimIds}
                   onNavigateToLogin={navigateToLogin}
                   onOpenReportModal={handleOpenDefaultReport}
@@ -269,7 +357,7 @@ export const AppRoutes: React.FC = () => {
         <button
           type="button"
           onClick={handleOpenDefaultReport}
-          className="sm:hidden fixed right-4 bottom-4 z-40 min-h-12 px-5 bg-[#0F6E6E] hover:bg-[#0C5656] text-white rounded-[10px] shadow-lg font-semibold text-sm cursor-pointer btn-campus"
+          className="no-print sm:hidden fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 min-h-12 px-5 bg-[#0F6E6E] hover:bg-[#0C5656] text-white rounded-[10px] shadow-lg font-semibold text-sm cursor-pointer btn-campus"
           aria-label="Report an item"
         >
           + Report

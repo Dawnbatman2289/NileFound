@@ -21,6 +21,8 @@ const ReportModal = lazy(() => import('../components/ReportModal.tsx').then((m) 
 const EditItemModal = lazy(() => import('../components/EditItemModal.tsx').then((m) => ({ default: m.EditItemModal })));
 const ClaimModal = lazy(() => import('../components/ClaimModal.tsx').then((m) => ({ default: m.ClaimModal })));
 const ClaimChatModal = lazy(() => import('../components/ClaimChatModal.tsx').then((m) => ({ default: m.ClaimChatModal })));
+const CommandPalette = lazy(() => import('../components/CommandPalette.tsx').then((m) => ({ default: m.CommandPalette })));
+const CampusInfoModal = lazy(() => import('../components/CampusInfoCard.tsx').then((m) => ({ default: m.CampusInfoModal })));
 
 export const AppModals: React.FC = () => {
   const {
@@ -28,6 +30,11 @@ export const AppModals: React.FC = () => {
     sharedItemId,
     clearSharedItemId,
     lowDataMode,
+    setLowDataMode,
+    themeMode,
+    setThemeMode,
+    uiToast,
+    dismissUiToast,
     isReportModalOpen,
     reportPrefill,
     openReportModal,
@@ -36,7 +43,12 @@ export const AppModals: React.FC = () => {
     markDraftCleared,
     isPrivacyModalOpen,
     setIsPrivacyModalOpen,
+    isCampusInfoOpen,
+    setIsCampusInfoOpen,
+    isCommandPaletteOpen,
+    setIsCommandPaletteOpen,
     guideModalTab,
+    openGuideModal,
     closeGuideModal,
     selectedItemForClaim,
     setSelectedItemForClaim,
@@ -54,7 +66,8 @@ export const AppModals: React.FC = () => {
   } = useAppContext();
 
   const [fetchedSharedItem, setFetchedSharedItem] = useState<CampusItem | null>(null);
-  const [sharedItemMissing, setSharedItemMissing] = useState(false);
+  const [sharedItemError, setSharedItemError] = useState<'missing' | 'network' | null>(null);
+  const [sharedRetryNonce, setSharedRetryNonce] = useState(0);
   const [sharedPhotoUrls, setSharedPhotoUrls] = useState<string[]>([]);
   const [loadingSharedPhoto, setLoadingSharedPhoto] = useState(false);
   const [sharedPhotoError, setSharedPhotoError] = useState<string | null>(null);
@@ -67,36 +80,36 @@ export const AppModals: React.FC = () => {
   useEffect(() => {
     if (!sharedItemId || !authSession.currentUser) {
       setFetchedSharedItem(null);
-      setSharedItemMissing(false);
+      setSharedItemError(null);
       return;
     }
     if (inMemorySharedItem) {
-      setSharedItemMissing(false);
+      setSharedItemError(null);
       return;
     }
     if (authSession.isDemoMode) {
       setFetchedSharedItem(null);
-      setSharedItemMissing(true);
+      setSharedItemError('missing');
       return;
     }
     let active = true;
-    setSharedItemMissing(false);
+    setSharedItemError(null);
     import('../services/firestore/items.ts')
       .then(({ fetchItemById }) => fetchItemById(sharedItemId))
       .then((item) => {
         if (!active) return;
         setFetchedSharedItem(item);
-        setSharedItemMissing(!item);
+        setSharedItemError(item ? null : 'missing');
       })
       .catch(() => {
         if (!active) return;
         setFetchedSharedItem(null);
-        setSharedItemMissing(true);
+        setSharedItemError('network');
       });
     return () => {
       active = false;
     };
-  }, [sharedItemId, authSession.currentUser, authSession.isDemoMode, inMemorySharedItem]);
+  }, [sharedItemId, authSession.currentUser, authSession.isDemoMode, inMemorySharedItem, sharedRetryNonce]);
 
   useEffect(() => {
     const hasPhoto = Boolean(
@@ -178,6 +191,7 @@ export const AppModals: React.FC = () => {
       {resolvedSharedItem && (
         <FeedDetailModal
           detailItem={resolvedSharedItem}
+          allItems={itemsFeed.mergedItems}
           lowDataMode={lowDataMode}
           detailPhotoUrl={sharedPhotoUrls[0] ?? null}
           detailPhotoUrls={sharedPhotoUrls}
@@ -193,7 +207,7 @@ export const AppModals: React.FC = () => {
           onClose={clearSharedItemId}
         />
       )}
-      {!resolvedSharedItem && sharedItemMissing && authSession.currentUser &&
+      {!resolvedSharedItem && sharedItemError && authSession.currentUser &&
         createPortal(
           <div className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4 modal-backdrop-enter">
             <div
@@ -207,23 +221,34 @@ export const AppModals: React.FC = () => {
                   <AlertCircle className="w-5 h-5 text-[#9B1C1C] dark:text-[#F87171] shrink-0 mt-0.5" />
                   <div>
                     <h2 id="missing-shared-item-title" className="font-serif font-bold text-base">
-                      Shared notice not found
+                      {sharedItemError === 'network' ? 'Could not load shared notice' : 'Shared notice not found'}
                     </h2>
                     <p className="text-sm text-[#4A443C] dark:text-[#CEC7BB] mt-1">
-                      This campus notice is no longer available. It may have been deleted by the reporter.
+                      {sharedItemError === 'network'
+                        ? 'A connection issue stopped this notice from loading. Check your internet and try again.'
+                        : 'This campus notice is no longer available. It may have been deleted by the reporter.'}
                     </p>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={clearSharedItemId}
-                  aria-label="Dismiss missing notice alert"
+                  aria-label="Dismiss shared notice alert"
                   className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-[#5C554C] dark:text-[#A8A095] cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="flex justify-end">
+              <div className="flex flex-wrap justify-end gap-2">
+                {sharedItemError === 'network' && (
+                  <button
+                    type="button"
+                    onClick={() => setSharedRetryNonce((n) => n + 1)}
+                    className="px-4 py-2 min-h-[44px] rounded-[10px] border border-[#857C70] dark:border-[#787065] bg-white dark:bg-[#28241F] text-sm font-medium cursor-pointer"
+                  >
+                    Retry
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={clearSharedItemId}
@@ -245,6 +270,7 @@ export const AppModals: React.FC = () => {
             onDraftSaved={markDraftSaved}
             onDraftCleared={markDraftCleared}
             currentUser={authSession.currentUser}
+            existingItems={itemsFeed.mergedItems}
             initialPrefill={reportPrefill}
             onOpenLogin={() => {
               closeReportModal();
@@ -293,8 +319,9 @@ export const AppModals: React.FC = () => {
       )}
 
       <NotificationToast
-        notification={notifState.activeToast}
-        onDismiss={notifState.dismissToast}
+        notification={uiToast ? null : notifState.activeToast}
+        uiToast={uiToast}
+        onDismiss={uiToast ? dismissUiToast : notifState.dismissToast}
         onView={(notif) => {
           if (notif.type === 'chat_message' && notif.claimId) {
             handleSelectNotificationItem(notif.itemId, notif.type, notif.claimId);
@@ -311,6 +338,35 @@ export const AppModals: React.FC = () => {
       {isPrivacyModalOpen && (
         <Suspense fallback={null}>
           <PrivacyModal isOpen={isPrivacyModalOpen} onClose={() => setIsPrivacyModalOpen(false)} />
+        </Suspense>
+      )}
+
+      {isCampusInfoOpen && (
+        <Suspense fallback={null}>
+          <CampusInfoModal isOpen={isCampusInfoOpen} onClose={() => setIsCampusInfoOpen(false)} />
+        </Suspense>
+      )}
+
+      {isCommandPaletteOpen && (
+        <Suspense fallback={null}>
+          <CommandPalette
+            isOpen={isCommandPaletteOpen}
+            onClose={() => setIsCommandPaletteOpen(false)}
+            canAccessAdmin={authSession.isPrivileged}
+            isSignedIn={Boolean(authSession.currentUser)}
+            themeMode={themeMode}
+            lowDataMode={lowDataMode}
+            onGoFeed={() => setActiveTab('feed')}
+            onGoActivity={() => setActiveTab('activity')}
+            onGoAdmin={() => setActiveTab('admin')}
+            onReportLost={() => openReportModal({ type: 'lost' })}
+            onReportFound={() => openReportModal({ type: 'found' })}
+            onSetThemeMode={setThemeMode}
+            onToggleLowData={() => setLowDataMode((prev) => !prev)}
+            onOpenCampusInfo={() => setIsCampusInfoOpen(true)}
+            onOpenGuide={() => openGuideModal()}
+            onOpenPrivacy={() => setIsPrivacyModalOpen(true)}
+          />
         </Suspense>
       )}
 

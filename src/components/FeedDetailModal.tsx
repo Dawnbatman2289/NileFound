@@ -1,14 +1,31 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Item detail modal with eager/high-priority photo, CLS-safe aspect container,
+ * aria-live carousel indicator, touch swipe gesture, neutral desk labels, and match count.
+ */
+
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, ChevronLeft, ChevronRight } from 'lucide-react';
+import { X, ChevronLeft, ChevronRight, Sparkles, Building2 } from 'lucide-react';
 import { CampusItem } from '../types/index.ts';
-import { formatDateDDMMYYYY } from '../utils/dateFormatter.ts';
+import { formatDateDDMMYYYY, formatRelativeTime } from '../utils/dateFormatter.ts';
 import { isValidDisplayImageUrl } from '../utils/imageCompressor.ts';
+import {
+  formatCategoryLabel,
+  formatHoldingLocationHint,
+  formatHoldingLocationLabel,
+  formatItemStatusLabel,
+} from '../utils/labels.ts';
+import { findMatchingItems } from '../utils/matching.ts';
 import { shouldCloseBackdropClick, trapFocusOnTab } from '../utils/modalFocus.ts';
+import { CategoryIcon } from './CategoryIcon.tsx';
 import { ShareItemButtons } from './ShareItemButtons.tsx';
 
 interface FeedDetailModalProps {
   detailItem: CampusItem;
+  allItems?: CampusItem[];
   lowDataMode: boolean;
   detailPhotoUrl: string | null;
   detailPhotoUrls?: string[];
@@ -23,6 +40,7 @@ interface FeedDetailModalProps {
 
 export const FeedDetailModal: React.FC<FeedDetailModalProps> = ({
   detailItem,
+  allItems = [],
   lowDataMode,
   detailPhotoUrl,
   detailPhotoUrls,
@@ -36,9 +54,12 @@ export const FeedDetailModal: React.FC<FeedDetailModalProps> = ({
 }) => {
   const dialogRef = useRef<HTMLDivElement>(null);
   const pointerDownOnBackdropRef = useRef(false);
+  const touchStartXRef = useRef<number | null>(null);
   const onCloseRef = useRef(onClose);
   const [imgFailed, setImgFailed] = useState(false);
   const [photoIndex, setPhotoIndex] = useState(0);
+
+  const isFoundIdCard = detailItem.type === 'found' && detailItem.category === 'student_id';
 
   const galleryUrls = useMemo(() => {
     if (detailItem.category === 'student_id') return [];
@@ -49,6 +70,11 @@ export const FeedDetailModal: React.FC<FeedDetailModalProps> = ({
     if (detailPhotoUrl && isValidDisplayImageUrl(detailPhotoUrl)) return [detailPhotoUrl];
     return [];
   }, [detailItem.category, detailItem.imageUrls, detailPhotoUrls, detailPhotoUrl]);
+
+  const possibleMatches = useMemo(() => {
+    if (allItems.length === 0 || detailItem.status !== 'open') return [];
+    return findMatchingItems(detailItem, allItems, { limit: 3 });
+  }, [detailItem, allItems]);
 
   const galleryCountRef = useRef(galleryUrls.length);
   useEffect(() => {
@@ -101,6 +127,25 @@ export const FeedDetailModal: React.FC<FeedDetailModalProps> = ({
 
   const hasValidPhoto = Boolean(activePhotoUrl && !imgFailed && isValidDisplayImageUrl(activePhotoUrl));
 
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (galleryUrls.length < 2) return;
+    touchStartXRef.current = e.touches[0]?.clientX ?? null;
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (galleryUrls.length < 2 || touchStartXRef.current === null) return;
+    const endX = e.changedTouches[0]?.clientX;
+    if (typeof endX !== 'number') return;
+    const delta = endX - touchStartXRef.current;
+    touchStartXRef.current = null;
+    if (Math.abs(delta) < 45) return;
+    if (delta < 0) {
+      setPhotoIndex((prev) => (prev + 1) % galleryUrls.length);
+    } else {
+      setPhotoIndex((prev) => (prev - 1 + galleryUrls.length) % galleryUrls.length);
+    }
+  };
+
   return createPortal(
     <div
       className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-3 sm:p-5 overflow-y-auto modal-backdrop-enter"
@@ -122,14 +167,14 @@ export const FeedDetailModal: React.FC<FeedDetailModalProps> = ({
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-lg bg-white dark:bg-[#1E1C18] text-[#1F1B16] dark:text-[#F5F1EA] rounded-[12px] border border-[#C4BBAF] dark:border-[#3E3931] shadow-xl overflow-hidden flex flex-col max-h-[90dvh] outline-none modal-panel-enter"
       >
-        <div className="bg-[#FAF6EF] dark:bg-[#141311] px-5 py-4 border-b border-[#C4BBAF] dark:border-[#3E3931] flex items-center justify-between gap-3">
-          <h3 id="feed-detail-title" className="font-serif font-bold text-base truncate">
-            {detailItem.type === 'found' && detailItem.category === 'student_id' ? 'A student ID card was found' : detailItem.title}
-          </h3>
+        <div className="bg-[#FAF6EF] dark:bg-[#141311] px-5 py-3.5 border-b border-[#C4BBAF] dark:border-[#3E3931] flex items-center justify-between gap-3">
+          <h2 id="feed-detail-title" className="font-serif font-bold text-base truncate">
+            {isFoundIdCard ? 'A student ID card was found' : detailItem.title}
+          </h2>
           <button
             type="button"
             onClick={() => onCloseRef.current()}
-            className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-[#5C554C] dark:text-[#A8A095] hover:text-[#1F1B16] dark:hover:text-[#F5F1EA] cursor-pointer"
+            className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-[#5C554C] dark:text-[#A8A095] hover:text-[#1F1B16] dark:hover:text-[#F5F1EA] cursor-pointer rounded-[10px]"
             aria-label="Close item details"
           >
             <X className="w-5 h-5" />
@@ -137,32 +182,53 @@ export const FeedDetailModal: React.FC<FeedDetailModalProps> = ({
         </div>
 
         <div className="p-5 space-y-4 overflow-y-auto text-sm">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span className={detailItem.type === 'found' ? 'stamp-found' : 'stamp-lost'}>
+              {detailItem.type === 'found' ? 'Found' : 'Lost'}
+            </span>
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-[#C4BBAF] dark:border-[#3E3931] bg-[#FAF6EF] dark:bg-[#141311] text-[#4A443C] dark:text-[#CEC7BB] font-medium">
+              <CategoryIcon category={detailItem.category} className="w-3.5 h-3.5 text-[var(--color-accent-ink)]" />
+              <span>{formatCategoryLabel(detailItem.category)}</span>
+            </span>
+            <span className="px-2.5 py-0.5 rounded-full border border-[#C4BBAF] dark:border-[#3E3931] text-[#4A443C] dark:text-[#CEC7BB]">
+              {formatItemStatusLabel(detailItem.status)}
+            </span>
+            {detailItem.refCode && (
+              <span className="font-mono px-2.5 py-0.5 rounded-full bg-[#F5EFE4] dark:bg-[#28241F] text-[#4A443C] dark:text-[#CEC7BB] border border-[#C4BBAF] dark:border-[#3E3931]">
+                {detailItem.refCode}
+              </span>
+            )}
+          </div>
+
           {detailItem.category === 'student_id' ? null : lowDataMode ? (
-            <div className="bg-[#E7F3F3] dark:bg-[#0D2D2D] border border-[#0F6E6E]/25 text-[#0F6E6E] dark:text-[#199595] rounded-[10px] p-3 text-sm">
+            <div className="bg-[#E7F3F3] dark:bg-[#0D2D2D] border border-[#0F6E6E]/25 text-[var(--color-accent-ink)] rounded-[10px] p-3 text-sm">
               Low-Data mode is enabled. Full photos are skipped to save mobile data.
             </div>
           ) : isLoadingDetailPhoto && galleryUrls.length === 0 ? (
             <div
               role="status"
               aria-live="polite"
-              className="h-56 rounded-[10px] bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931] p-4 flex flex-col justify-between animate-pulse"
+              className="aspect-[4/3] max-h-96 w-full rounded-[10px] bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931] p-4 flex flex-col justify-between animate-pulse"
             >
-              <div className="h-36 rounded-[8px] bg-[#EAE3D7] dark:bg-[#28241F]" />
-              <div className="flex items-center justify-between gap-3">
-                <div className="h-3 w-32 rounded bg-[#EAE3D7] dark:bg-[#28241F]" />
-                <div className="h-3 w-12 rounded bg-[#EAE3D7] dark:bg-[#28241F]" />
-              </div>
+              <div className="flex-1 rounded-[8px] bg-[#EAE3D7] dark:bg-[#28241F]" />
               <span className="sr-only">Loading full-resolution photo</span>
             </div>
           ) : hasValidPhoto && activePhotoUrl ? (
             <div className="space-y-1">
-              <div className="relative rounded-[10px] overflow-hidden bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931]">
+              <div
+                onTouchStart={handleTouchStart}
+                onTouchEnd={handleTouchEnd}
+                className="relative aspect-[4/3] max-h-96 w-full rounded-[10px] overflow-hidden bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931] flex items-center justify-center"
+              >
                 <img
                   src={activePhotoUrl}
                   alt={`${detailItem.title}${galleryUrls.length > 1 ? ` (photo ${safeIndex + 1} of ${galleryUrls.length})` : ''}`}
-                  loading="lazy"
+                  loading="eager"
+                  fetchPriority="high"
                   decoding="async"
-                  className="w-full max-h-96 object-contain mx-auto"
+                  width={800}
+                  height={600}
+                  className="w-full h-full object-contain"
                   onLoad={(e) => {
                     if (e.currentTarget.naturalWidth === 0) setImgFailed(true);
                   }}
@@ -174,7 +240,7 @@ export const FeedDetailModal: React.FC<FeedDetailModalProps> = ({
                       type="button"
                       aria-label="Previous photo"
                       onClick={() => setPhotoIndex((prev) => (prev - 1 + galleryUrls.length) % galleryUrls.length)}
-                      className="absolute left-2 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] rounded-full bg-black/60 text-white hover:bg-black/80 flex items-center justify-center cursor-pointer"
+                      className="absolute left-2 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] rounded-full bg-black/65 text-white hover:bg-black/85 flex items-center justify-center cursor-pointer"
                     >
                       <ChevronLeft className="w-5 h-5" />
                     </button>
@@ -182,11 +248,15 @@ export const FeedDetailModal: React.FC<FeedDetailModalProps> = ({
                       type="button"
                       aria-label="Next photo"
                       onClick={() => setPhotoIndex((prev) => (prev + 1) % galleryUrls.length)}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] rounded-full bg-black/60 text-white hover:bg-black/80 flex items-center justify-center cursor-pointer"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] rounded-full bg-black/65 text-white hover:bg-black/85 flex items-center justify-center cursor-pointer"
                     >
                       <ChevronRight className="w-5 h-5" />
                     </button>
-                    <span className="absolute bottom-2 right-2 px-2.5 py-0.5 rounded-full bg-black/65 text-white text-xs font-semibold">
+                    <span
+                      aria-live="polite"
+                      className="absolute bottom-2 right-2 px-2.5 py-0.5 rounded-full bg-black/70 text-white text-xs font-semibold"
+                    >
+                      <span className="sr-only">Photo </span>
                       {safeIndex + 1} / {galleryUrls.length}
                     </span>
                   </>
@@ -206,7 +276,7 @@ export const FeedDetailModal: React.FC<FeedDetailModalProps> = ({
                       <span
                         className={`block h-2.5 rounded-full transition-all ${
                           idx === safeIndex
-                            ? 'w-6 bg-[#0F6E6E] dark:bg-[#199595]'
+                            ? 'w-6 bg-[#0F6E6E] dark:bg-[#3BB5B5]'
                             : 'w-2.5 bg-[#C4BBAF] dark:bg-[#3E3931]'
                         }`}
                       />
@@ -222,15 +292,62 @@ export const FeedDetailModal: React.FC<FeedDetailModalProps> = ({
           )}
 
           <p className="text-[#4A443C] dark:text-[#CEC7BB] leading-relaxed whitespace-pre-wrap">
-            {detailItem.type === 'found' && detailItem.category === 'student_id'
+            {isFoundIdCard
               ? `Found in the vicinity of ${detailItem.location}. Handed to campus security for safekeeping.`
               : detailItem.description}
           </p>
 
-          <div className="text-xs text-[#5C554C] dark:text-[#A8A095] space-y-1 pt-2 border-t border-[#C4BBAF] dark:border-[#3E3931]">
-            <p>Location: {detailItem.location}{detailItem.locationDetails ? ` - ${detailItem.locationDetails}` : ''}</p>
-            <p>Date: {formatDateDDMMYYYY(detailItem.dateLostOrFound)}</p>
+          {(detailItem.brand || detailItem.color) && !isFoundIdCard && (
+            <div className="flex flex-wrap gap-2 text-xs">
+              {detailItem.brand && (
+                <span className="px-2.5 py-1 rounded-[8px] bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931]">
+                  Brand: <strong>{detailItem.brand}</strong>
+                </span>
+              )}
+              {detailItem.color && (
+                <span className="px-2.5 py-1 rounded-[8px] bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931]">
+                  Color: <strong>{detailItem.color}</strong>
+                </span>
+              )}
+            </div>
+          )}
+
+          <div className="text-xs text-[#5C554C] dark:text-[#A8A095] space-y-1.5 pt-2 border-t border-[#C4BBAF] dark:border-[#3E3931]">
+            <p>Location: <strong className="text-[#1F1B16] dark:text-[#F5F1EA]">{detailItem.location}</strong>{detailItem.locationDetails ? ` - ${detailItem.locationDetails}` : ''}</p>
+            <p>Date: {formatDateDDMMYYYY(detailItem.dateLostOrFound)} · Posted {formatRelativeTime(detailItem.createdAt)}</p>
+            {detailItem.type === 'found' && (
+              <div className="flex items-start gap-1.5 pt-1 text-[#4A443C] dark:text-[#CEC7BB]">
+                <Building2 className="w-4 h-4 text-[var(--color-accent-ink)] shrink-0 mt-0.5" aria-hidden="true" />
+                <div>
+                  <span className="font-semibold text-[#1F1B16] dark:text-[#F5F1EA]">
+                    {formatHoldingLocationLabel(isFoundIdCard ? 'security_main_gate' : detailItem.holdingLocation)}
+                  </span>
+                  <span className="block text-xs text-[#5C554C] dark:text-[#A8A095]">
+                    {formatHoldingLocationHint(isFoundIdCard ? 'security_main_gate' : detailItem.holdingLocation)}
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
+
+          {possibleMatches.length > 0 && (
+            <div className="rounded-[10px] border border-[#E8A317]/40 bg-[#FEF7E9] dark:bg-[#2B210A] p-3 space-y-1.5">
+              <p className="text-xs font-semibold text-[#7A5000] dark:text-[#F9CF7C] flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{possibleMatches.length} possible matching {detailItem.type === 'found' ? 'lost' : 'found'} notice{possibleMatches.length > 1 ? 's' : ''}</span>
+              </p>
+              <ul className="space-y-1 text-xs text-[#4A443C] dark:text-[#CEC7BB]">
+                {possibleMatches.map((m) => (
+                  <li key={m.item.id} className="flex items-center justify-between gap-2">
+                    <span className="truncate font-medium">
+                      {m.item.type === 'found' && m.item.category === 'student_id' ? 'A student ID card was found' : m.item.title} · {m.item.location}
+                    </span>
+                    <span className="shrink-0 font-mono text-[#7A5000] dark:text-[#F9CF7C]">{m.result.score}%</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {onClaimItem && (canClaim || canResubmitClaim || existingClaimStatus) && (
             <div className="pt-2 border-t border-[#C4BBAF] dark:border-[#3E3931] flex flex-wrap items-center justify-between gap-2">
@@ -252,7 +369,7 @@ export const FeedDetailModal: React.FC<FeedDetailModalProps> = ({
                 </button>
               ) : existingClaimStatus ? (
                 <span className="text-xs font-medium text-[#4A443C] dark:text-[#CEC7BB]">
-                  Your claim status: <strong className="capitalize text-[#0F6E6E] dark:text-[#199595]">{existingClaimStatus}</strong>
+                  Your claim status: <strong className="capitalize text-[var(--color-accent-ink)]">{existingClaimStatus}</strong>
                 </span>
               ) : null}
             </div>

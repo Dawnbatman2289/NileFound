@@ -3437,7 +3437,7 @@ test('M1-R regressions: multiline RE2 (?s) bans, pendingClaimCount deleteField o
       title: 'Blue Bag',
       type: 'found',
       category: 'bag_backpack',
-      description: 'Dropped near hostel\nCall me: victim@gmail.com',
+      description: 'Dropped near hostel\nCall me: victim@example.com',
       location: 'Block A',
       status: 'open',
       holdingLocation: 'finder_holding',

@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { AlertTriangle, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { AlertTriangle, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import type { QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
 import {
   fetchRolesPage,
@@ -9,7 +9,7 @@ import {
 import type { UserRoleRecord } from '../../services/firestore/helpers.ts';
 import { isMasterAdminUser } from '../../utils/admin.ts';
 import { validateNileEmail } from '../../utils/authValidation.ts';
-import { ADMIN_CARD, ADMIN_INPUT } from './adminStyles.ts';
+import { ADMIN_ACCENT_TEXT, ADMIN_CARD, ADMIN_INPUT } from './adminStyles.ts';
 
 interface RolesTabProps {
   currentUserId?: string;
@@ -26,6 +26,8 @@ interface RoleCursors {
   invites?: QueryDocumentSnapshot<DocumentData>;
 }
 
+type RoleFilter = 'all' | 'admin' | 'security' | 'staff' | 'pending';
+
 const mergeRoleRecords = (prev: UserRoleRecord[], next: UserRoleRecord[]) => {
   const seen = new Set(prev.map((r) => `${r.pending ? 'p' : 'a'}:${r.uid}`));
   return [...prev, ...next.filter((r) => !seen.has(`${r.pending ? 'p' : 'a'}:${r.uid}`))];
@@ -33,7 +35,6 @@ const mergeRoleRecords = (prev: UserRoleRecord[], next: UserRoleRecord[]) => {
 
 export const RolesTab: React.FC<RolesTabProps> = ({
   currentUserId,
-  currentUserEmail,
   isAdmin,
   isMasterOwner,
   onSuccessNotice,
@@ -42,13 +43,15 @@ export const RolesTab: React.FC<RolesTabProps> = ({
   const [roleRecords, setRoleRecords] = useState<UserRoleRecord[]>([]);
   const [cursors, setCursors] = useState<RoleCursors>({});
   const [hasMoreRoles, setHasMoreRoles] = useState(false);
-  const [isLoadingRoles, setIsLoadingRoles] = useState(false);
+  const [isLoadingRoles, setIsLoadingRoles] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [rolesError, setRolesError] = useState<string | null>(null);
   const [newTargetEmail, setNewTargetEmail] = useState('');
   const [newTargetRole, setNewTargetRole] = useState<'admin' | 'security' | 'staff'>('security');
   const [isSavingRole, setIsSavingRole] = useState(false);
   const [confirmRemoveKey, setConfirmRemoveKey] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
 
   const loadRoles = useCallback(async () => {
     setIsLoadingRoles(true);
@@ -67,8 +70,22 @@ export const RolesTab: React.FC<RolesTabProps> = ({
   }, [isMasterOwner]);
 
   useEffect(() => {
-    if (isAdmin) loadRoles();
+    if (isAdmin) void loadRoles();
+    else setIsLoadingRoles(false);
   }, [isAdmin, loadRoles]);
+
+  const filteredRecords = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return roleRecords.filter((r) => {
+      if (roleFilter === 'pending' && !r.pending) return false;
+      if (roleFilter !== 'all' && roleFilter !== 'pending' && r.role !== roleFilter) return false;
+      if (q) {
+        const hay = `${r.email ?? ''} ${r.role} ${r.uid}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [roleRecords, searchQuery, roleFilter]);
 
   const handleLoadMoreRoles = async () => {
     if (!hasMoreRoles || isLoadingMore) return;
@@ -98,7 +115,7 @@ export const RolesTab: React.FC<RolesTabProps> = ({
 
     setIsSavingRole(true);
     try {
-      const status = await assignUserRoleByEmail(normalizedEmail, newTargetRole, currentUserEmail || 'admin');
+      const status = await assignUserRoleByEmail(normalizedEmail, newTargetRole, 'Project Owner');
       onSuccessNotice(
         status === 'assigned'
           ? `Assigned ${newTargetRole} access to ${normalizedEmail}.`
@@ -139,7 +156,7 @@ export const RolesTab: React.FC<RolesTabProps> = ({
             </p>
           </div>
 
-          <form onSubmit={handleAssignRole} className="grid grid-cols-1 md:grid-cols-[1fr_240px_auto] gap-3.5 items-end">
+          <form onSubmit={(e) => void handleAssignRole(e)} className="grid grid-cols-1 md:grid-cols-[1fr_240px_auto] gap-3.5 items-end">
             <div>
               <label htmlFor="staff-email-input" className="block text-sm font-medium text-[#4A443C] dark:text-[#CEC7BB] mb-1.5">
                 Email Address
@@ -193,45 +210,95 @@ export const RolesTab: React.FC<RolesTabProps> = ({
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>{rolesError}</span>
           </div>
-          <button type="button" onClick={loadRoles} className="min-h-[44px] px-3 rounded-[10px] border border-[#F87171]/50 bg-white dark:bg-[#1E1C18] text-xs font-medium cursor-pointer">
+          <button type="button" onClick={() => void loadRoles()} className="min-h-[44px] px-3 rounded-[10px] border border-[#F87171]/50 bg-white dark:bg-[#1E1C18] text-xs font-medium cursor-pointer">
             Retry
           </button>
         </div>
       )}
 
       <div className={`${ADMIN_CARD} overflow-hidden`}>
-        <div className="p-5 border-b border-[#C4BBAF] dark:border-[#3E3931] flex items-center justify-between">
-          <div>
-            <h4 className="font-serif font-bold text-sm">Active System Roles</h4>
-            <p className="text-xs text-[#5C554C] dark:text-[#A8A095] mt-0.5">Admins, security officers, and pending invites</p>
+        <div className="p-5 border-b border-[#C4BBAF] dark:border-[#3E3931] space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="font-serif font-bold text-sm">Active System Roles</h4>
+              <p className="text-xs text-[#5C554C] dark:text-[#A8A095] mt-0.5">Admins, security officers, and pending invites</p>
+            </div>
+            <button type="button" onClick={() => void loadRoles()} className={`text-sm ${ADMIN_ACCENT_TEXT} font-semibold hover:underline flex items-center gap-1.5 min-h-[44px] px-3 cursor-pointer`}>
+              <RefreshCw className={`w-4 h-4 ${isLoadingRoles ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
+            </button>
           </div>
-          <button type="button" onClick={loadRoles} className="text-sm text-[#0F6E6E] dark:text-[#199595] font-semibold hover:underline flex items-center gap-1.5 min-h-[44px] px-3 cursor-pointer">
-            <RefreshCw className={`w-4 h-4 ${isLoadingRoles ? 'animate-spin' : ''}`} />
-            <span>Refresh</span>
-          </button>
+
+          <search className="flex flex-col sm:flex-row gap-2.5 sm:items-center" aria-label="Filter staff roles">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-[#5C554C] dark:text-[#A8A095] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Filter by email or role…"
+                aria-label="Filter staff list by email or role"
+                className={`${ADMIN_INPUT} pl-9`}
+              />
+            </div>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by role type">
+              {(['all', 'admin', 'security', 'staff', 'pending'] as const).map((rf) => (
+                <button
+                  key={rf}
+                  type="button"
+                  aria-pressed={roleFilter === rf}
+                  onClick={() => setRoleFilter(rf)}
+                  className={`min-h-[44px] px-3.5 py-1.5 rounded-[8px] text-xs font-semibold capitalize border cursor-pointer ${
+                    roleFilter === rf
+                      ? 'bg-[#0F6E6E] text-white border-[#0F6E6E]'
+                      : 'bg-white dark:bg-[#141311] text-[#4A443C] dark:text-[#CEC7BB] border-[#C4BBAF] dark:border-[#3E3931]'
+                  }`}
+                >
+                  {rf}
+                </button>
+              ))}
+            </div>
+          </search>
         </div>
 
         <div className="divide-y divide-[#C4BBAF] dark:divide-[#3E3931] text-sm">
           <div className="p-4 sm:p-5 flex items-center justify-between bg-[#FAF6EF]/60 dark:bg-[#141311]/60">
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-full bg-[#0F6E6E] text-white font-bold flex items-center justify-center text-xs">R</div>
+              <div className="w-9 h-9 rounded-full bg-[#0F6E6E] text-white font-bold flex items-center justify-center text-xs">P</div>
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-bold">Project Owner (Root)</span>
-                  <span className="bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[#0F6E6E] dark:text-[#199595] border border-[#0F6E6E]/30 text-xs font-mono font-bold px-2 py-0.5 rounded-full uppercase">
+                  <span className={`bg-[#E7F3F3] dark:bg-[#0D2D2D] ${ADMIN_ACCENT_TEXT} border border-[#0F6E6E]/30 text-xs font-mono font-bold px-2 py-0.5 rounded-full uppercase`}>
                     Master Admin
                   </span>
                 </div>
                 <p className="text-xs text-[#5C554C] dark:text-[#A8A095] font-mono mt-0.5">Protected root owner</p>
               </div>
             </div>
-            <span className="text-xs text-[#0F6E6E] dark:text-[#199595] font-mono font-semibold">Active &amp; Root</span>
+            <span className={`text-xs ${ADMIN_ACCENT_TEXT} font-mono font-semibold`}>Active &amp; Root</span>
           </div>
 
-          {roleRecords.length === 0 ? (
-            <div className="p-6 text-center text-[#5C554C] dark:text-[#A8A095]">No additional admins, security officers, or staff added yet.</div>
+          {isLoadingRoles ? (
+            <div role="status" aria-live="polite" className="divide-y divide-[#C4BBAF] dark:divide-[#3E3931]">
+              {[0, 1, 2].map((slot) => (
+                <div key={slot} className="p-4 sm:p-5 flex items-center justify-between gap-3 animate-pulse">
+                  <div className="flex items-center gap-2.5 flex-1">
+                    <div className="h-4 w-48 rounded bg-[#EAE3D7] dark:bg-[#28241F]" />
+                    <div className="h-5 w-16 rounded-full bg-[#EAE3D7] dark:bg-[#28241F]" />
+                  </div>
+                  <div className="h-4 w-24 rounded bg-[#EAE3D7] dark:bg-[#28241F]" />
+                </div>
+              ))}
+              <span className="sr-only">Loading staff roles</span>
+            </div>
+          ) : filteredRecords.length === 0 ? (
+            <div className="p-6 text-center text-[#5C554C] dark:text-[#A8A095]">
+              {roleRecords.length === 0
+                ? 'No additional admins, security officers, or staff added yet.'
+                : 'No staff records match your search or role filter.'}
+            </div>
           ) : (
-            roleRecords.map((r) => {
+            filteredRecords.map((r) => {
               const rowKey = `${r.pending ? 'p' : r.source || 'a'}-${r.uid}`;
               const canRemove = isMasterOwner && !isMasterAdminUser(r.uid) && r.uid !== currentUserId;
               const isConfirming = confirmRemoveKey === rowKey;
@@ -249,7 +316,9 @@ export const RolesTab: React.FC<RolesTabProps> = ({
                     )}
                   </div>
                   <div className="flex items-center gap-2.5 flex-wrap">
-                    <span className="text-xs text-[#5C554C] dark:text-[#A8A095]">Added by {r.assignedBy || 'Owner'}</span>
+                    <span className="text-xs text-[#5C554C] dark:text-[#A8A095]">
+                      Added by {r.assignedBy?.includes('@') ? 'Project Owner' : r.assignedBy || 'Project Owner'}
+                    </span>
                     {canRemove && !isConfirming && (
                       <button
                         type="button"
@@ -266,7 +335,7 @@ export const RolesTab: React.FC<RolesTabProps> = ({
                         <button
                           type="button"
                           disabled={isSavingRole}
-                          onClick={() => handleRemoveStaff(r)}
+                          onClick={() => void handleRemoveStaff(r)}
                           className="min-h-[44px] px-3 rounded-[10px] bg-[#9B1C1C] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
                         >
                           {isSavingRole ? 'Removing…' : 'Confirm remove'}
@@ -293,7 +362,7 @@ export const RolesTab: React.FC<RolesTabProps> = ({
             <button
               type="button"
               disabled={isLoadingMore}
-              onClick={handleLoadMoreRoles}
+              onClick={() => void handleLoadMoreRoles()}
               className="min-h-[44px] rounded-[10px] border border-[#857C70] dark:border-[#787065] bg-white dark:bg-[#1E1C18] hover:bg-[#FAF6EF] dark:hover:bg-[#28241F] px-5 text-sm font-medium text-[#1F1B16] dark:text-[#F5F1EA] disabled:opacity-60 cursor-pointer btn-campus"
             >
               {isLoadingMore ? 'Loading more roles…' : 'Load more roles'}

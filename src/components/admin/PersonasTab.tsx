@@ -1,7 +1,7 @@
 import React from 'react';
 import { ShieldCheck } from 'lucide-react';
 import type { DemoPersonaOption, User } from '../../types/index.ts';
-import { ADMIN_CARD } from './adminStyles.ts';
+import { ADMIN_ACCENT_TEXT, ADMIN_CARD } from './adminStyles.ts';
 
 interface PersonasTabProps {
   devPersonas: DemoPersonaOption[];
@@ -18,10 +18,10 @@ export const PersonasTab: React.FC<PersonasTabProps> = ({
     <div className={`${ADMIN_CARD} p-6 space-y-2`}>
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <h3 className="font-serif font-bold text-base flex items-center gap-2">
-          <ShieldCheck className="w-5 h-5 text-[#0F6E6E] dark:text-[#199595]" />
+          <ShieldCheck className={`w-5 h-5 ${ADMIN_ACCENT_TEXT}`} />
           Development Persona Switcher
         </h3>
-        <span className="text-xs bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[#0F6E6E] dark:text-[#199595] border border-[#0F6E6E]/30 font-mono font-bold px-2.5 py-0.5 rounded-full">
+        <span className="text-xs bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[#0F6E6E] dark:text-[#3BB5B5] border border-[#0F6E6E]/30 font-mono font-bold px-2.5 py-0.5 rounded-full">
           Dev mode only
         </span>
       </div>
@@ -39,7 +39,7 @@ export const PersonasTab: React.FC<PersonasTabProps> = ({
             </div>
             <div className="min-w-0">
               <h4 className="font-serif font-bold text-sm">{persona.user.name.replace(/ \(.*\)$/, '')}</h4>
-              <span className="text-xs font-mono font-bold uppercase text-[#0F6E6E] dark:text-[#199595]">{persona.badge}</span>
+              <span className={`text-xs font-mono font-bold uppercase ${ADMIN_ACCENT_TEXT}`}>{persona.badge}</span>
               <p className="text-xs text-[#5C554C] dark:text-[#A8A095] font-mono truncate">{persona.user.email}</p>
             </div>
             <p className="text-sm text-[#4A443C] dark:text-[#CEC7BB] leading-relaxed">{persona.description}</p>

@@ -3,21 +3,32 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * NileFound Campus Feed
+ * Compact warm notice-board hero with view-level <h1>, quick-tap filters,
+ * saved localStorage watchlists, Undo reset toast, Low-Data inline toggle,
+ * possible-match indicators, and LCP-prioritized card rendering.
  */
 
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
-import { LogIn, PackageSearch, AlertTriangle, RotateCcw } from 'lucide-react';
+import { LogIn, PackageSearch, AlertTriangle, RotateCcw, Building2, Zap } from 'lucide-react';
 import { CampusItem, ClaimRecord, ItemType, User } from '../types/index.ts';
-import { filterCampusItems, FeedStatusFilter } from '../utils/feedFilters.ts';
+import { filterCampusItems, FeedSortOption, FeedStatusFilter } from '../utils/feedFilters.ts';
+import { formatCategoryLabel } from '../utils/labels.ts';
+import { findMatchingItems } from '../utils/matching.ts';
+import type { ToastOptions } from '../providers/AppContext.tsx';
 import { reportError } from './ErrorBoundary.tsx';
 import { ItemCard } from './ItemCard.tsx';
-import { FeedFiltersBar } from './FeedFiltersBar.tsx';
+import { FeedFiltersBar, type WatchlistPreset } from './FeedFiltersBar.tsx';
 import { FeedDetailModal } from './FeedDetailModal.tsx';
+
+const WATCHLIST_STORAGE_KEY = 'nilefound_watchlist_v1';
 
 interface FeedViewProps {
   items: CampusItem[];
   claims?: ClaimRecord[];
   lowDataMode: boolean;
+  onToggleLowDataMode?: () => void;
+  onOpenCampusInfo?: () => void;
+  onShowToast?: (message: string, opts?: ToastOptions) => void;
   itemsError?: string | null;
   onRetryLoadItems?: () => void;
   onClaimItem: (item: CampusItem) => void;
@@ -46,21 +57,25 @@ const FeedEmptyState: React.FC<{
   onResetFilters: () => void;
   onOpenReportModal: () => void;
 }> = ({ selectedType, onResetFilters, onOpenReportModal }) => (
-  <div className="text-center py-12 bg-white dark:bg-[#1E1C18] rounded-[12px] border border-[#C4BBAF] dark:border-[#3E3931] space-y-4 p-6 sm:p-8 max-w-md mx-auto shadow-xs">
-    <div className="w-14 h-14 bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931] text-[#0F6E6E] dark:text-[#199595] rounded-[10px] flex items-center justify-center mx-auto">
+  <div className="text-center py-12 bg-white dark:bg-[#1E1C18] rounded-[12px] border border-[#C4BBAF] dark:border-[#3E3931] space-y-4 p-6 sm:p-8 max-w-md mx-auto shadow-[var(--shadow-card)]">
+    <div className="w-14 h-14 bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931] text-[var(--color-accent-ink)] rounded-[10px] flex items-center justify-center mx-auto">
       <PackageSearch className="w-7 h-7" />
     </div>
     <div className="space-y-1">
-      <h3 className="font-serif font-bold text-[#1F1B16] dark:text-[#F5F1EA] text-base">No matching notices on this page</h3>
+      <h2 className="font-serif font-bold text-[#1F1B16] dark:text-[#F5F1EA] text-base">No matching notices on this page</h2>
       <p className="text-sm text-[#4A443C] dark:text-[#CEC7BB] max-w-sm mx-auto leading-relaxed">
         {selectedType === 'found'
-          ? "Found someone's calculator, student ID, keys, or phone on campus? Hand it to Student Affairs, then post it here."
+          ? "Found someone's calculator, student ID, keys, or phone on campus? Hand it to Student Affairs or Main Gate Security, then post it here."
           : 'Try resetting your filters, loading more notices below, or reporting a new item.'}
       </p>
     </div>
     <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
-      <button type="button" onClick={onResetFilters} className="bg-white dark:bg-[#28241F] hover:bg-[#F5EFE4] dark:hover:bg-[#332E27] text-[#1F1B16] dark:text-[#F5F1EA] text-sm font-medium px-4 py-2.5 rounded-[10px] border border-[#857C70] dark:border-[#787065] transition-colors min-h-[44px] cursor-pointer btn-campus">Reset Filters</button>
-      <button type="button" onClick={onOpenReportModal} className="bg-[#0F6E6E] hover:bg-[#0C5656] text-white text-sm font-medium px-5 py-2.5 rounded-[10px] transition-colors min-h-[44px] cursor-pointer btn-campus shadow-xs">Report an Item</button>
+      <button type="button" onClick={onResetFilters} className="bg-white dark:bg-[#28241F] hover:bg-[#F5EFE4] dark:hover:bg-[#332E27] text-[#1F1B16] dark:text-[#F5F1EA] text-sm font-medium px-4 py-2.5 rounded-[10px] border border-[#857C70] dark:border-[#787065] transition-colors min-h-[44px] cursor-pointer btn-campus">
+        Reset Filters
+      </button>
+      <button type="button" onClick={onOpenReportModal} className="bg-[#0F6E6E] hover:bg-[#0C5656] text-white text-sm font-medium px-5 py-2.5 rounded-[10px] transition-colors min-h-[44px] cursor-pointer btn-campus shadow-xs">
+        Report an Item
+      </button>
     </div>
   </div>
 );
@@ -69,20 +84,43 @@ const FeedHeroBanner: React.FC<{
   showSignIn: boolean;
   onNavigateToLogin?: () => void;
   onOpenReportModal: () => void;
-}> = ({ showSignIn, onNavigateToLogin, onOpenReportModal }) => (
-  <div className="bg-white dark:bg-[#1E1C18] border border-[#C4BBAF] dark:border-[#3E3931] rounded-[12px] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-[0_1px_2px_rgba(31,27,22,0.03),0_8px_24px_rgba(31,27,22,0.035)]">
-    <div className="space-y-1">
-      <p className="font-serif font-bold text-base text-[#1F1B16] dark:text-[#F5F1EA]">Lost your calculator? Someone may have handed it in.</p>
-      <p className="text-sm text-[#4A443C] dark:text-[#CEC7BB] leading-relaxed">Found something? Hand it to Student Affairs or Main Gate Security, then post it here.</p>
+  onOpenCampusInfo?: () => void;
+}> = ({ showSignIn, onNavigateToLogin, onOpenReportModal, onOpenCampusInfo }) => (
+  <div className="bg-white dark:bg-[#1E1C18] border border-[#C4BBAF] dark:border-[#3E3931] rounded-[12px] px-4 py-3.5 sm:px-5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-[var(--shadow-card)]">
+    <div className="space-y-0.5 min-w-0">
+      <h1 className="font-serif font-bold text-lg sm:text-xl text-[#1F1B16] dark:text-[#F5F1EA] leading-snug">
+        Campus Lost &amp; Found Board
+      </h1>
+      <p className="text-xs sm:text-sm text-[#4A443C] dark:text-[#CEC7BB] leading-relaxed">
+        Found something? Drop it at Main Gate Security or Student Affairs, then post a notice here.
+      </p>
     </div>
-    <div className="flex items-center gap-2.5 shrink-0">
+    <div className="flex flex-wrap items-center gap-2 shrink-0">
+      {onOpenCampusInfo && (
+        <button
+          type="button"
+          onClick={onOpenCampusInfo}
+          className="inline-flex items-center gap-1.5 bg-[#FAF6EF] dark:bg-[#141311] hover:bg-[#F5EFE4] dark:hover:bg-[#28241F] text-[#1F1B16] dark:text-[#F5F1EA] text-xs sm:text-sm font-medium px-3 py-2 rounded-[10px] border border-[#C4BBAF] dark:border-[#3E3931] transition-colors min-h-[44px] cursor-pointer btn-campus"
+        >
+          <Building2 className="w-4 h-4 text-[var(--color-accent-ink)]" aria-hidden="true" />
+          <span>Desks</span>
+        </button>
+      )}
       {showSignIn && onNavigateToLogin && (
-        <button type="button" onClick={onNavigateToLogin} className="inline-flex items-center gap-1.5 bg-white dark:bg-[#28241F] hover:bg-[#F5EFE4] dark:hover:bg-[#332E27] text-[#1F1B16] dark:text-[#F5F1EA] text-sm font-medium px-3.5 py-2 rounded-[10px] border border-[#857C70] dark:border-[#787065] transition-colors min-h-[44px] cursor-pointer btn-campus">
-          <LogIn className="w-4 h-4 text-[#4A443C] dark:text-[#CEC7BB]" />
+        <button
+          type="button"
+          onClick={onNavigateToLogin}
+          className="inline-flex items-center gap-1.5 bg-white dark:bg-[#28241F] hover:bg-[#F5EFE4] dark:hover:bg-[#332E27] text-[#1F1B16] dark:text-[#F5F1EA] text-xs sm:text-sm font-medium px-3.5 py-2 rounded-[10px] border border-[#857C70] dark:border-[#787065] transition-colors min-h-[44px] cursor-pointer btn-campus"
+        >
+          <LogIn className="w-4 h-4 text-[#4A443C] dark:text-[#CEC7BB]" aria-hidden="true" />
           <span>Sign In</span>
         </button>
       )}
-      <button type="button" onClick={onOpenReportModal} className="inline-flex items-center gap-1.5 bg-[#0F6E6E] hover:bg-[#0C5656] text-white text-sm font-medium px-4 py-2 rounded-[10px] transition-colors min-h-[44px] cursor-pointer btn-campus shadow-xs">
+      <button
+        type="button"
+        onClick={onOpenReportModal}
+        className="inline-flex items-center gap-1.5 bg-[#0F6E6E] hover:bg-[#0C5656] text-white text-xs sm:text-sm font-semibold px-4 py-2 rounded-[10px] transition-colors min-h-[44px] cursor-pointer btn-campus shadow-xs"
+      >
         <span>Post a Notice</span>
       </button>
     </div>
@@ -141,10 +179,48 @@ function buildClaimContextMap(
   return map;
 }
 
+function readSavedWatchlists(): WatchlistPreset[] {
+  try {
+    const raw = localStorage.getItem(WATCHLIST_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((entry): entry is WatchlistPreset => Boolean(entry && typeof entry === 'object' && 'id' in entry && 'label' in entry))
+      .slice(0, 3);
+  } catch {
+    return [];
+  }
+}
+
 export const FeedView: React.FC<FeedViewProps> = ({
-  items, claims = [], lowDataMode, itemsError, onRetryLoadItems, onClaimItem, onOpenReportModal, onFoundMatch,
-  onFetchHandoverContact, onFetchFullPhoto, onFetchFullPhotos, onFetchClaimPrivateDetails, onApproveClaim, onRejectClaim, onUpdateItemStatus,
-  onOpenClaimChat, unreadChatClaimIds, currentUser, isDemoMode, onNavigateToLogin, onLoadMore, onLoadAll, hasMoreItems = false, isLoadingMoreItems = false,
+  items,
+  claims = [],
+  lowDataMode,
+  onToggleLowDataMode,
+  onOpenCampusInfo,
+  onShowToast,
+  itemsError,
+  onRetryLoadItems,
+  onClaimItem,
+  onOpenReportModal,
+  onFoundMatch,
+  onFetchHandoverContact,
+  onFetchFullPhoto,
+  onFetchFullPhotos,
+  onFetchClaimPrivateDetails,
+  onApproveClaim,
+  onRejectClaim,
+  onUpdateItemStatus,
+  onOpenClaimChat,
+  unreadChatClaimIds,
+  currentUser,
+  isDemoMode,
+  onNavigateToLogin,
+  onLoadMore,
+  onLoadAll,
+  hasMoreItems = false,
+  isLoadingMoreItems = false,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedType, setSelectedType] = useState<'all' | ItemType>('all');
@@ -152,6 +228,8 @@ export const FeedView: React.FC<FeedViewProps> = ({
   const [selectedLocation, setSelectedLocation] = useState<string>('all');
   const [selectedStatus, setSelectedStatus] = useState<FeedStatusFilter>('all');
   const [selectedDateRange, setSelectedDateRange] = useState<'all' | '24h' | '7d'>('all');
+  const [selectedSort, setSelectedSort] = useState<FeedSortOption>('newest');
+  const [watchlists, setWatchlists] = useState<WatchlistPreset[]>(readSavedWatchlists);
   const [includeDemoSeed, setIncludeDemoSeed] = useState(false);
   const [demoSeedItems, setDemoSeedItems] = useState<CampusItem[]>([]);
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -172,23 +250,45 @@ export const FeedView: React.FC<FeedViewProps> = ({
     try {
       const saved = sessionStorage.getItem('nilefound_feed_filters');
       if (!saved) return;
-      const state = JSON.parse(saved);
+      const state = JSON.parse(saved) as {
+        category?: string;
+        location?: string;
+        type?: 'all' | ItemType;
+        sortBy?: FeedSortOption;
+      };
       setSelectedCategory(state.category || 'all');
       setSelectedLocation(state.location || 'all');
       setSelectedType(state.type || 'all');
+      if (state.sortBy) setSelectedSort(state.sortBy);
     } catch (err) {
       reportError('Restore feed filters failed', err);
-      try { sessionStorage.removeItem('nilefound_feed_filters'); } catch (rmErr) { reportError('Clear corrupt feed filters failed', rmErr); }
+      try {
+        sessionStorage.removeItem('nilefound_feed_filters');
+      } catch (rmErr) {
+        reportError('Clear corrupt feed filters failed', rmErr);
+      }
     }
   }, []);
 
   useEffect(() => {
     try {
-      sessionStorage.setItem('nilefound_feed_filters', JSON.stringify({ category: selectedCategory, location: selectedLocation, type: selectedType }));
+      sessionStorage.setItem(
+        'nilefound_feed_filters',
+        JSON.stringify({ category: selectedCategory, location: selectedLocation, type: selectedType, sortBy: selectedSort })
+      );
     } catch (err) {
       reportError('Save feed filters failed', err);
     }
-  }, [selectedCategory, selectedLocation, selectedType]);
+  }, [selectedCategory, selectedLocation, selectedType, selectedSort]);
+
+  const persistWatchlists = (next: WatchlistPreset[]) => {
+    setWatchlists(next);
+    try {
+      localStorage.setItem(WATCHLIST_STORAGE_KEY, JSON.stringify(next));
+    } catch (err) {
+      reportError('Save watchlist presets failed', err);
+    }
+  };
 
   const isAdmin = currentUser?.role === 'admin' || currentUser?.isAdmin;
   const canShowSampleToggle = Boolean(import.meta.env.DEV && isAdmin);
@@ -197,7 +297,10 @@ export const FeedView: React.FC<FeedViewProps> = ({
     if (import.meta.env.DEV && includeDemoSeed && canShowSampleToggle) {
       import('../data/mockItems.ts')
         .then((m) => setDemoSeedItems(m.DEMO_ITEMS))
-        .catch((err) => { reportError('Load sample feed items failed', err); setDemoSeedItems([]); });
+        .catch((err) => {
+          reportError('Load sample feed items failed', err);
+          setDemoSeedItems([]);
+        });
       return;
     }
     setDemoSeedItems([]);
@@ -268,8 +371,12 @@ export const FeedView: React.FC<FeedViewProps> = ({
           setDetailPhotoUrls(fallbackList);
         }
       })
-      .finally(() => { if (!cancelled) setIsLoadingDetailPhoto(false); });
-    return () => { cancelled = true; };
+      .finally(() => {
+        if (!cancelled) setIsLoadingDetailPhoto(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [detailItemId, lowDataMode, onFetchFullPhoto, onFetchFullPhotos, isDemoMode]);
 
   const handleRequestHandoverContact = useCallback(async (itemId: string) => {
@@ -296,19 +403,95 @@ export const FeedView: React.FC<FeedViewProps> = ({
     }
   }, [onFetchHandoverContact]);
 
-  const resetFilters = () => {
+  const resetFilters = useCallback(() => {
+    const prev = {
+      searchTerm,
+      type: selectedType,
+      category: selectedCategory,
+      location: selectedLocation,
+      status: selectedStatus,
+      dateRange: selectedDateRange,
+      sortBy: selectedSort,
+    };
+    const hadAny = Boolean(
+      prev.searchTerm ||
+        prev.type !== 'all' ||
+        prev.category !== 'all' ||
+        prev.location !== 'all' ||
+        prev.status !== 'all' ||
+        prev.dateRange !== 'all' ||
+        prev.sortBy !== 'newest'
+    );
     setSearchTerm('');
     setSelectedCategory('all');
     setSelectedLocation('all');
     setSelectedType('all');
     setSelectedStatus('all');
     setSelectedDateRange('all');
+    setSelectedSort('newest');
+
+    if (hadAny && onShowToast) {
+      onShowToast('Filters cleared.', {
+        title: 'Reset Filters',
+        tone: 'info',
+        actionLabel: 'Undo',
+        onAction: () => {
+          setSearchTerm(prev.searchTerm);
+          setSelectedType(prev.type);
+          setSelectedCategory(prev.category);
+          setSelectedLocation(prev.location);
+          setSelectedStatus(prev.status);
+          setSelectedDateRange(prev.dateRange);
+          setSelectedSort(prev.sortBy);
+        },
+      });
+    }
+  }, [searchTerm, selectedType, selectedCategory, selectedLocation, selectedStatus, selectedDateRange, selectedSort, onShowToast]);
+
+  const handleSaveWatchlist = () => {
+    if (watchlists.length >= 3) return;
+    const parts: string[] = [];
+    if (selectedType !== 'all') parts.push(selectedType === 'lost' ? 'Lost' : 'Found');
+    if (selectedCategory !== 'all') parts.push(formatCategoryLabel(selectedCategory).split(' / ')[0]);
+    if (selectedLocation !== 'all') parts.push(selectedLocation.split(' (')[0]);
+    if (searchTerm.trim()) parts.push(`"${searchTerm.trim().slice(0, 14)}"`);
+    const label = parts.join(' · ') || 'Saved filter';
+    const nextPreset: WatchlistPreset = {
+      id: `wl-${Date.now()}`,
+      label,
+      type: selectedType,
+      category: selectedCategory,
+      location: selectedLocation,
+      dateRange: selectedDateRange,
+      searchTerm: searchTerm.trim(),
+      lastSavedAt: Date.now(),
+    };
+    persistWatchlists([...watchlists, nextPreset]);
+    onShowToast?.(`Saved watchlist "${label}" on this device.`, { title: 'Preset saved', tone: 'success' });
   };
 
+  const handleApplyWatchlist = (preset: WatchlistPreset) => {
+    setSelectedType(preset.type);
+    setSelectedCategory(preset.category);
+    setSelectedLocation(preset.location);
+    setSelectedDateRange(preset.dateRange);
+    setSearchTerm(preset.searchTerm);
+    setSelectedStatus('all');
+    persistWatchlists(watchlists.map((w) => (w.id === preset.id ? { ...w, lastSavedAt: Date.now() } : w)));
+  };
 
   const filteredItems = useMemo(
-    () => filterCampusItems(displayableItems, { searchTerm: debouncedSearch, type: selectedType, category: selectedCategory, location: selectedLocation, status: selectedStatus, dateRange: selectedDateRange }),
-    [displayableItems, selectedType, selectedCategory, selectedLocation, selectedStatus, selectedDateRange, debouncedSearch]
+    () =>
+      filterCampusItems(displayableItems, {
+        searchTerm: debouncedSearch,
+        type: selectedType,
+        category: selectedCategory,
+        location: selectedLocation,
+        status: selectedStatus,
+        dateRange: selectedDateRange,
+        sortBy: selectedSort,
+      }),
+    [displayableItems, selectedType, selectedCategory, selectedLocation, selectedStatus, selectedDateRange, selectedSort, debouncedSearch]
   );
 
   const { lostCount, foundCount } = useMemo(() => {
@@ -321,19 +504,40 @@ export const FeedView: React.FC<FeedViewProps> = ({
     return { lostCount: lost, foundCount: found };
   }, [displayableItems]);
 
+  const matchCountsByItem = useMemo(() => {
+    const map = new Map<string, number>();
+    const openItems = displayableItems.filter((it) => it.status === 'open');
+    if (openItems.length < 2) return map;
+    for (const it of filteredItems) {
+      if (it.status !== 'open') continue;
+      const matches = findMatchingItems(it, openItems, { limit: 3 });
+      if (matches.length > 0) map.set(it.id, matches.length);
+    }
+    return map;
+  }, [displayableItems, filteredItems]);
+
   const claimContextByItem = useMemo(
     () => buildClaimContextMap(claims, filteredItems, currentUser?.id),
     [claims, filteredItems, currentUser?.id]
   );
 
-  const hasActiveFilters = [searchTerm, selectedCategory !== 'all', selectedLocation !== 'all', selectedType !== 'all', selectedStatus !== 'all', selectedDateRange !== 'all'].some(Boolean);
+  const hasActiveFilters = [
+    searchTerm,
+    selectedCategory !== 'all',
+    selectedLocation !== 'all',
+    selectedType !== 'all',
+    selectedStatus !== 'all',
+    selectedDateRange !== 'all',
+    selectedSort !== 'newest',
+  ].some(Boolean);
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-5 sm:space-y-6">
       <FeedHeroBanner
         showSignIn={!currentUser}
         onNavigateToLogin={onNavigateToLogin}
         onOpenReportModal={onOpenReportModal}
+        onOpenCampusInfo={onOpenCampusInfo}
       />
 
       {itemsError && (
@@ -361,27 +565,72 @@ export const FeedView: React.FC<FeedViewProps> = ({
         selectedStatus={selectedStatus}
         selectedDateRange={selectedDateRange}
         selectedLocation={selectedLocation}
+        selectedSort={selectedSort}
+        watchlists={watchlists}
+        hasActiveFilters={hasActiveFilters}
         onSearchChange={setSearchTerm}
         onTypeChange={setSelectedType}
         onCategoryChange={setSelectedCategory}
         onStatusChange={setSelectedStatus}
         onDateRangeChange={setSelectedDateRange}
         onLocationChange={setSelectedLocation}
+        onSortChange={setSelectedSort}
+        onApplyQuickPreset={(preset) => {
+          if (preset.type !== undefined) setSelectedType(preset.type);
+          if (preset.category !== undefined) setSelectedCategory(preset.category);
+          if (preset.location !== undefined) setSelectedLocation(preset.location);
+          if (preset.dateRange !== undefined) setSelectedDateRange(preset.dateRange);
+          if (preset.status !== undefined) setSelectedStatus(preset.status);
+          if (preset.searchTerm !== undefined) setSearchTerm(preset.searchTerm);
+        }}
+        onSaveWatchlist={handleSaveWatchlist}
+        onApplyWatchlist={handleApplyWatchlist}
+        onRemoveWatchlist={(id) => persistWatchlists(watchlists.filter((w) => w.id !== id))}
       />
 
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between text-sm text-[#5C554C] dark:text-[#A8A095] px-1 gap-2">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <span>Showing <strong className="text-[#1F1B16] dark:text-[#F5F1EA]">{filteredItems.length}</strong> items</span>
             {canShowSampleToggle && (
-              <button type="button" onClick={() => setIncludeDemoSeed(!includeDemoSeed)} className={`text-sm px-3 py-1 min-h-[44px] rounded-[10px] border transition-colors cursor-pointer btn-campus ${includeDemoSeed ? 'bg-white dark:bg-[#1E1C18] text-[#1F1B16] dark:text-[#F5F1EA] border-[#857C70] dark:border-[#787065]' : 'bg-[#FAF6EF] dark:bg-[#141311] text-[#5C554C] dark:text-[#A8A095] border-[#C4BBAF] dark:border-[#3E3931]'}`}>
+              <button
+                type="button"
+                onClick={() => setIncludeDemoSeed(!includeDemoSeed)}
+                className={`text-sm px-3 py-1 min-h-[44px] rounded-[10px] border transition-colors cursor-pointer btn-campus ${
+                  includeDemoSeed
+                    ? 'bg-white dark:bg-[#1E1C18] text-[#1F1B16] dark:text-[#F5F1EA] border-[#857C70] dark:border-[#787065]'
+                    : 'bg-[#FAF6EF] dark:bg-[#141311] text-[#5C554C] dark:text-[#A8A095] border-[#C4BBAF] dark:border-[#3E3931]'
+                }`}
+              >
                 {includeDemoSeed ? 'Sample Data Included' : '+ Show Sample Data'}
               </button>
             )}
           </div>
-          <div className="flex items-center gap-3">
-            {hasActiveFilters && <button type="button" onClick={resetFilters} className="text-sm font-medium text-[#0F6E6E] dark:text-[#199595] hover:underline min-h-[44px] cursor-pointer">Reset All Filters</button>}
-            {lowDataMode && <span className="text-[#0F6E6E] dark:text-[#199595] bg-[#E7F3F3] dark:bg-[#0D2D2D] px-2.5 py-1 rounded-[10px] text-xs font-medium border border-[#0F6E6E]/25">Low-Data: Photos hidden</span>}
+          <div className="flex flex-wrap items-center gap-2.5">
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="text-sm font-semibold text-[var(--color-accent-ink)] hover:underline min-h-[44px] px-1 cursor-pointer"
+              >
+                Reset All Filters
+              </button>
+            )}
+            {lowDataMode && (
+              <span className="inline-flex items-center gap-2 text-[var(--color-accent-ink)] bg-[#E7F3F3] dark:bg-[#0D2D2D] px-3 py-1 rounded-[10px] text-xs font-medium border border-[#0F6E6E]/25 min-h-[44px]">
+                <Zap className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Low-Data: Photos hidden</span>
+                {onToggleLowDataMode && (
+                  <button
+                    type="button"
+                    onClick={onToggleLowDataMode}
+                    className="underline font-bold cursor-pointer min-h-[36px] px-1"
+                  >
+                    Show photos
+                  </button>
+                )}
+              </span>
+            )}
           </div>
         </div>
 
@@ -389,13 +638,16 @@ export const FeedView: React.FC<FeedViewProps> = ({
           <FeedEmptyState selectedType={selectedType} onResetFilters={resetFilters} onOpenReportModal={onOpenReportModal} />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {filteredItems.map((item) => {
+            {filteredItems.map((item, idx) => {
               const claimCtx = claimContextByItem.get(item.id) ?? EMPTY_ITEM_CLAIM_CONTEXT;
               return (
                 <ItemCard
                   key={item.id}
                   item={item}
                   lowDataMode={lowDataMode}
+                  isLcpCandidate={idx === 0}
+                  isAboveFold={idx < 2}
+                  possibleMatchCount={matchCountsByItem.get(item.id) ?? 0}
                   currentUser={currentUser}
                   isDemoMode={isDemoMode}
                   myApprovedClaim={claimCtx.myApprovedClaim}
@@ -429,7 +681,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
               {isLoadingMoreItems ? 'Loading more…' : 'Load more notices'}
             </button>
             {debouncedSearch.trim() && onLoadAll && !isDemoMode && (
-              <button type="button" onClick={onLoadAll} disabled={isLoadingMoreItems} className="min-h-[44px] rounded-[10px] border border-[#0F6E6E]/40 bg-[#E7F3F3] dark:bg-[#0D2D2D] px-5 text-sm font-medium text-[#0F6E6E] dark:text-[#199595] disabled:opacity-60 cursor-pointer btn-campus">
+              <button type="button" onClick={onLoadAll} disabled={isLoadingMoreItems} className="min-h-[44px] rounded-[10px] border border-[#0F6E6E]/40 bg-[#E7F3F3] dark:bg-[#0D2D2D] px-5 text-sm font-medium text-[var(--color-accent-ink)] disabled:opacity-60 cursor-pointer btn-campus">
                 Load older notices to search all
               </button>
             )}
@@ -440,6 +692,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
       {activeDetailItem && (
         <FeedDetailModal
           detailItem={activeDetailItem}
+          allItems={displayableItems}
           lowDataMode={lowDataMode}
           detailPhotoUrl={detailPhotoUrls[0] ?? null}
           detailPhotoUrls={detailPhotoUrls}

@@ -20,6 +20,8 @@ const AppShell: React.FC = () => {
     isOnline,
     lowDataMode,
     setLowDataMode,
+    themeMode,
+    setThemeMode,
     isDarkMode,
     toggleDarkMode,
     savedDraftCount,
@@ -31,6 +33,8 @@ const AppShell: React.FC = () => {
     handleAppLogout,
     handleSelectNotificationItem,
     setIsPrivacyModalOpen,
+    setIsCampusInfoOpen,
+    setIsCommandPaletteOpen,
     openGuideModal,
     hasUnseenWhatsNew,
   } = useAppContext();
@@ -53,10 +57,14 @@ const AppShell: React.FC = () => {
         onMarkAllAsRead={notifState.markAllAsRead}
         onMarkAsRead={notifState.markAsRead}
         onSelectNotificationItem={handleSelectNotificationItem}
+        themeMode={themeMode}
+        onSetThemeMode={setThemeMode}
         isDarkMode={isDarkMode}
         onToggleDarkMode={toggleDarkMode}
         onLogout={handleAppLogout}
         onOpenGuide={() => openGuideModal()}
+        onOpenCampusInfo={() => setIsCampusInfoOpen(true)}
+        onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
         hasUnseenWhatsNew={hasUnseenWhatsNew}
       />
 
@@ -64,18 +72,26 @@ const AppShell: React.FC = () => {
       <AppRoutes />
       <AppModals />
 
-      <footer className="bg-transparent border-t border-[#C4BBAF] dark:border-[#3E3931] mt-16 py-8 px-4 text-sm text-[#5C554C] dark:text-[#A8A095]">
+      <footer className="no-print bg-transparent border-t border-[#C4BBAF] dark:border-[#3E3931] mt-16 py-8 px-4 text-sm text-[#5C554C] dark:text-[#A8A095]">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
             <span className="font-serif font-bold text-sm text-[#1F1B16] dark:text-[#F5F1EA] tracking-tight">NileFound</span>
             <span aria-hidden="true">•</span>
             <span>Nile University of Nigeria, Abuja</span>
           </div>
-          <div className="flex items-center gap-3 text-sm">
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm">
+            <button
+              type="button"
+              onClick={() => setIsCampusInfoOpen(true)}
+              className="text-[var(--color-accent-ink)] hover:underline font-medium min-h-[44px] cursor-pointer"
+            >
+              Campus Desks
+            </button>
+            <span aria-hidden="true">•</span>
             <button
               type="button"
               onClick={() => setIsPrivacyModalOpen(true)}
-              className="text-[#0F6E6E] dark:text-[#199595] hover:underline font-medium min-h-[44px] cursor-pointer"
+              className="text-[var(--color-accent-ink)] hover:underline font-medium min-h-[44px] cursor-pointer"
             >
               Built with privacy in mind
             </button>
@@ -84,7 +100,7 @@ const AppShell: React.FC = () => {
               href={PILOT_FEEDBACK_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-[#0F6E6E] dark:text-[#199595] hover:underline font-medium inline-flex items-center min-h-[44px]"
+              className="text-[var(--color-accent-ink)] hover:underline font-medium inline-flex items-center min-h-[44px]"
             >
               Send Feedback
             </a>

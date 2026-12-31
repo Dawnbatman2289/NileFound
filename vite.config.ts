@@ -6,12 +6,12 @@ import {defineConfig, loadEnv} from 'vite';
 export default defineConfig(({command, mode}) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   const warnMissingAppCheckKey = {
-    name: 'warn-missing-appcheck-site-key',
+    name: 'info-missing-appcheck-site-key',
     buildStart() {
       if (command === 'build' && !env.VITE_FIREBASE_APPCHECK_SITE_KEY?.trim()) {
-        console.warn(
-          '\n[NileFound] Warning: VITE_FIREBASE_APPCHECK_SITE_KEY is not set. ' +
-          'App Check will be disabled in this production build and enforced Firebase requests will fail.\n'
+        console.info(
+          '\n[NileFound] Info: VITE_FIREBASE_APPCHECK_SITE_KEY is not set. ' +
+          'App Check is optional on the Spark plan and remains disabled in this build.\n'
         );
       }
     },
@@ -35,6 +35,12 @@ export default defineConfig(({command, mode}) => {
               id.includes('/@firebase/webchannel-wrapper')
             ) {
               return 'firebase-firestore';
+            }
+            if (id.includes('/@firebase/storage') || id.includes('/firebase/storage')) {
+              return 'firebase-storage';
+            }
+            if (id.includes('/@firebase/app-check') || id.includes('/firebase/app-check')) {
+              return 'firebase-app-check';
             }
             if (id.includes('/node_modules/firebase/') || id.includes('/node_modules/@firebase/')) {
               return 'firebase-auth';
