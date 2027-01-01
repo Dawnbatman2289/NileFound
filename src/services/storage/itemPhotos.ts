@@ -18,10 +18,17 @@ export interface UploadedItemPhotos {
 const PHOTO_SLOT_BASES = ['photo', 'photo_1', 'photo_2'] as const;
 const CLEANUP_EXTS = ['jpg', 'webp', 'png'] as const;
 
+export function normalizeUploadMime(mimeType: string): 'image/jpeg' | 'image/png' | 'image/webp' {
+  const lower = mimeType.trim().toLowerCase();
+  if (lower === 'image/webp') return 'image/webp';
+  if (lower === 'image/png') return 'image/png';
+  return 'image/jpeg';
+}
+
 function resolveUploadExt(mimeType: string): 'jpg' | 'png' | 'webp' {
-  const lower = mimeType.toLowerCase();
-  if (lower === 'image/webp') return 'webp';
-  if (lower === 'image/png') return 'png';
+  const normalized = normalizeUploadMime(mimeType);
+  if (normalized === 'image/webp') return 'webp';
+  if (normalized === 'image/png') return 'png';
   return 'jpg';
 }
 
@@ -77,7 +84,7 @@ export async function uploadItemPhotosToStorage(params: {
 
     for (let i = 0; i < filesToUpload.length; i += 1) {
       const file = filesToUpload[i];
-      const contentType = file.type || 'image/jpeg';
+      const contentType = normalizeUploadMime(file.type);
       const slotName = `${PHOTO_SLOT_BASES[i]}.${resolveUploadExt(contentType)}`;
       const photoPath = `items/${authorId}/${itemId}/${slotName}`;
       const photoRef = ref(storage, photoPath);
@@ -93,7 +100,7 @@ export async function uploadItemPhotosToStorage(params: {
     const imageUrl = imageUrls[0];
 
     if (thumbFile) {
-      const thumbContentType = thumbFile.type || 'image/jpeg';
+      const thumbContentType = normalizeUploadMime(thumbFile.type);
       const thumbPath = `items/${authorId}/${itemId}/thumb.${resolveUploadExt(thumbContentType)}`;
       const thumbRef = ref(storage, thumbPath);
       await uploadBytes(thumbRef, thumbFile, {

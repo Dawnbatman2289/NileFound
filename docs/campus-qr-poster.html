@@ -25,6 +25,8 @@
       }
       .print-bar {
         display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
         gap: 12px;
         align-items: center;
       }
@@ -37,6 +39,10 @@
         font-size: 14px;
         font-weight: 600;
         cursor: pointer;
+      }
+      .print-hint {
+        font-size: 13px;
+        color: #4a443c;
       }
       .poster {
         width: 210mm;
@@ -182,10 +188,12 @@
         }
       }
     </style>
+    <script src="./campus-qr-poster.js" defer></script>
   </head>
   <body>
     <div class="print-bar">
-      <button class="print-btn" type="button" onclick="window.print()">Print / Save as PDF (A4)</button>
+      <button id="print-poster-btn" class="print-btn" type="button">Print / Save as PDF (A4)</button>
+      <span class="print-hint">Use Ctrl+P / Cmd+P to print</span>
     </div>
 
     <main class="poster">
@@ -220,7 +228,7 @@
         <div class="step">
           <div class="step-num">3</div>
           <h2>Safe Handover</h2>
-          <p>Coordinate privately in handover chat or collect at Main Gate Security / Student Affairs.</p>
+          <p>Coordinate privately in handover chat or collect at an active campus desk (confirm desk hours first).</p>
         </div>
       </section>
 

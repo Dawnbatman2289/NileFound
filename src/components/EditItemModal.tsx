@@ -53,6 +53,8 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({ item, onClose, onS
   const [customLocation, setCustomLocation] = useState(item && !isKnownLocation ? item.location : '');
   const [locationDetails, setLocationDetails] = useState(item?.locationDetails || '');
   const [dateLostOrFound, setDateLostOrFound] = useState(() => toDateInputValue(item?.dateLostOrFound));
+  const [brand, setBrand] = useState(item?.brand || '');
+  const [color, setColor] = useState(item?.color || '');
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -65,6 +67,8 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({ item, onClose, onS
     setCustomLocation(known ? '' : item.location);
     setLocationDetails(item.locationDetails || '');
     setDateLostOrFound(toDateInputValue(item.dateLostOrFound));
+    setBrand(item.brand || '');
+    setColor(item.color || '');
     setError(null);
     savingRef.current = false;
   }, [item]);
@@ -93,7 +97,7 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({ item, onClose, onS
   if (!item) return null;
 
   const resolvedLocation = selectedLocation === OTHER_LOCATION_VALUE ? customLocation.trim() : selectedLocation;
-  const piiMatch = detectPii(`${title} ${description} ${resolvedLocation} ${locationDetails}`);
+  const piiMatch = detectPii(`${title} ${description} ${resolvedLocation} ${locationDetails} ${brand} ${color}`);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -120,6 +124,8 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({ item, onClose, onS
         location: resolvedLocation,
         locationDetails: locationDetails.trim() || undefined,
         dateLostOrFound: dateLostOrFound.trim() || undefined,
+        brand: brand.trim(),
+        color: color.trim(),
       });
       dialogRef.current?.close();
     } catch (err) {
@@ -287,6 +293,38 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({ item, onClose, onS
                 max={todayWat}
                 value={dateLostOrFound}
                 onChange={(e) => setDateLostOrFound(e.target.value)}
+                className={EDIT_FIELD}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="edit-item-brand" className="block text-sm font-semibold mb-1">
+                Brand (Optional)
+              </label>
+              <input
+                id="edit-item-brand"
+                type="text"
+                maxLength={40}
+                value={brand}
+                onChange={(e) => setBrand(e.target.value.slice(0, 40))}
+                placeholder="e.g. Casio, HP, Anker"
+                className={EDIT_FIELD}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="edit-item-color" className="block text-sm font-semibold mb-1">
+                Color (Optional)
+              </label>
+              <input
+                id="edit-item-color"
+                type="text"
+                maxLength={32}
+                value={color}
+                onChange={(e) => setColor(e.target.value.slice(0, 32))}
+                placeholder="e.g. Black, Silver, Blue"
                 className={EDIT_FIELD}
               />
             </div>

@@ -33,13 +33,22 @@ service firebase.storage {
         && request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp'];
     }
 
+    function isValidPhotoSlotAndMime(fileName) {
+      return fileName.matches('^(photo|photo_1|photo_2|thumb)\\.(jpg|png|webp)$')
+        && (
+          (fileName.matches('^.*\\.jpg$') && request.resource.contentType == 'image/jpeg')
+          || (fileName.matches('^.*\\.png$') && request.resource.contentType == 'image/png')
+          || (fileName.matches('^.*\\.webp$') && request.resource.contentType == 'image/webp')
+        );
+    }
+
     match /items/{authorId}/{itemId}/{fileName} {
       allow read: if isVerifiedMember();
       allow create: if isVerifiedMember()
         && authorId == request.auth.uid
         && resource == null
         && itemId.matches('^[a-zA-Z0-9_-]{1,128}$')
-        && fileName in ['photo.jpg', 'photo_1.jpg', 'photo_2.jpg', 'thumb.jpg']
+        && isValidPhotoSlotAndMime(fileName)
         && isValidPhotoUpload()
         && request.resource.metadata != null
         && request.resource.metadata.keys().hasAll(['authorId'])

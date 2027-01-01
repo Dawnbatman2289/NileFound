@@ -196,10 +196,23 @@ test('scripts/migrate-images.mjs guards legacy migration with startsWith data:im
   assert.ok(script.includes('skippedNonDataUrls'));
 });
 
-test('storage.rules allows image/webp alongside jpeg and png and firebase-blueprint.json stays synced', () => {
+test('storage.rules enforces matching WebP/PNG/JPEG slot filenames and MIME types, and firebase-blueprint.json stays synced', async () => {
   const storageRules = readFileSync(resolve('storage.rules'), 'utf8');
   assert.ok(storageRules.includes("'image/jpeg', 'image/png', 'image/webp'"));
+  assert.ok(storageRules.includes('isValidPhotoSlotAndMime(fileName)'));
+  assert.ok(storageRules.includes('^(photo|photo_1|photo_2|thumb)\\\\.(jpg|png|webp)$'));
+  assert.ok(storageRules.includes("request.resource.contentType == 'image/jpeg'"));
+  assert.ok(storageRules.includes("request.resource.contentType == 'image/png'"));
+  assert.ok(storageRules.includes("request.resource.contentType == 'image/webp'"));
   assert.ok(storageRules.includes('named database'));
+
+  const { normalizeUploadMime } = await import('../src/services/storage/itemPhotos.ts');
+  assert.equal(normalizeUploadMime('image/webp'), 'image/webp');
+  assert.equal(normalizeUploadMime('IMAGE/WEBP'), 'image/webp');
+  assert.equal(normalizeUploadMime('image/png'), 'image/png');
+  assert.equal(normalizeUploadMime('image/jpg'), 'image/jpeg');
+  assert.equal(normalizeUploadMime('image/jpeg'), 'image/jpeg');
+  assert.equal(normalizeUploadMime(''), 'image/jpeg');
 
   const blueprint = JSON.parse(readFileSync(resolve('firebase-blueprint.json'), 'utf8')) as {
     entities: {

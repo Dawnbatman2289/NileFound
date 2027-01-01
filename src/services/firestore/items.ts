@@ -412,6 +412,7 @@ export async function saveItemToFirestore(item: CampusItem, user?: User | null):
     isStudentId && item.type === 'found'
       ? 'A student ID card was found'
       : item.title.replace(/@/g, '').trim().slice(0, 100);
+  const safeLocation = normalizeCustomLocation(item.location).replace(/@/g, '').trim().slice(0, 100);
   const safeBrand = item.brand ? item.brand.replace(/@/g, '').trim().slice(0, 40) : '';
   const safeColor = item.color ? item.color.replace(/@/g, '').trim().slice(0, 32) : '';
   const safeRefCode = item.refCode
@@ -423,7 +424,7 @@ export async function saveItemToFirestore(item: CampusItem, user?: User | null):
     type: item.type,
     category: item.category,
     description: item.description.trim().slice(0, 1000),
-    location: normalizeCustomLocation(item.location).replace(/@/g, '').trim().slice(0, 100),
+    location: safeLocation,
     dateLostOrFound: item.dateLostOrFound.slice(0, 40),
     status: 'open',
     holdingLocation: resolvedHoldingLocation,
@@ -454,11 +455,11 @@ export async function saveItemToFirestore(item: CampusItem, user?: User | null):
       type: item.type,
       category: item.category,
       title: getSanitizedPublicTitle({
-        title: item.title,
+        title: safeTitle,
         type: item.type,
         category: item.category,
       }),
-      location: normalizeCustomLocation(item.location),
+      location: safeLocation,
       status: 'open',
       holdingLocation: resolvedHoldingLocation,
       createdAt: serverTimestamp(),
@@ -576,6 +577,8 @@ export interface EditableItemDetails {
   location: string;
   locationDetails?: string;
   dateLostOrFound?: string;
+  brand?: string;
+  color?: string;
 }
 
 export async function updateItemDetailsInFirestore(
@@ -583,14 +586,19 @@ export async function updateItemDetailsInFirestore(
   updates: EditableItemDetails,
   meta?: { type: ItemType; category: ItemCategory }
 ): Promise<EditableItemDetails> {
-  const cleanTitle = updates.title.trim().slice(0, 100);
+  const cleanTitle = updates.title.replace(/@/g, '').trim().slice(0, 100);
   if (cleanTitle.length < 2) {
     throw new Error('Item title must be at least 2 characters.');
   }
   const cleanDescription = updates.description.trim().slice(0, 1000);
-  const cleanLocation = normalizeCustomLocation(updates.location);
+  const cleanLocation = normalizeCustomLocation(updates.location).replace(/@/g, '').trim().slice(0, 100);
+  if (cleanLocation.length < 2) {
+    throw new Error('Campus location must be at least 2 characters.');
+  }
   const cleanLocationDetails = updates.locationDetails?.trim().slice(0, 160) || '';
   const cleanDate = updates.dateLostOrFound?.trim().slice(0, 40) || '';
+  const cleanBrand = updates.brand !== undefined ? updates.brand.replace(/@/g, '').trim().slice(0, 40) : undefined;
+  const cleanColor = updates.color !== undefined ? updates.color.replace(/@/g, '').trim().slice(0, 32) : undefined;
 
   const payload: Record<string, unknown> = {
     title: cleanTitle,
@@ -598,6 +606,8 @@ export async function updateItemDetailsInFirestore(
     location: cleanLocation,
     locationDetails: cleanLocationDetails ? cleanLocationDetails : deleteField(),
     ...(cleanDate ? { dateLostOrFound: cleanDate } : {}),
+    ...(cleanBrand !== undefined ? { brand: cleanBrand.length >= 1 ? cleanBrand : deleteField() } : {}),
+    ...(cleanColor !== undefined ? { color: cleanColor.length >= 1 ? cleanColor : deleteField() } : {}),
     updatedAt: serverTimestamp(),
   };
 
@@ -622,6 +632,8 @@ export async function updateItemDetailsInFirestore(
       location: cleanLocation,
       locationDetails: cleanLocationDetails || undefined,
       ...(cleanDate ? { dateLostOrFound: cleanDate } : {}),
+      ...(cleanBrand !== undefined ? { brand: cleanBrand || undefined } : {}),
+      ...(cleanColor !== undefined ? { color: cleanColor || undefined } : {}),
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `${ITEMS}/${itemId}`);

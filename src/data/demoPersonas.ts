@@ -51,7 +51,7 @@ export const DEV_TEST_PERSONAS: DemoPersonaOption[] = IS_DEV
       {
         badge: 'Admin',
         initial: 'A',
-        badgeClass: 'bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[#0F6E6E] dark:text-[#199595] border-[#0F6E6E]/30',
+        badgeClass: 'bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[#0F6E6E] dark:text-[#3BB5B5] border-[#0F6E6E]/30',
         buttonLabel: 'Switch to Campus Admin',
         description: 'Test claim resolution workflows, CSV audit exporting, and general campus operations.',
         user: { id: 'demo-admin', name: 'Campus Administrator', email: 'admin@nileuniversity.edu.ng', role: 'admin', matricNumber: 'ADMIN-01', department: 'Student Affairs', isAdmin: true },

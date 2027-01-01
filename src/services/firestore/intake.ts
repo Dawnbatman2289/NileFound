@@ -12,6 +12,7 @@
 
 import {
   collection,
+  deleteField,
   doc,
   getDoc,
   serverTimestamp,
@@ -427,15 +428,25 @@ export async function editDeskItemWithAudit(params: DeskItemSafeEditParams): Pro
     patch.refCode = cleanRef;
     clientPatch.refCode = cleanRef;
   }
-  if (updates.brand !== undefined && updates.brand.trim()) {
+  if (updates.brand !== undefined) {
     const cleanBrand = stripAtSign(updates.brand, 40);
-    patch.brand = cleanBrand;
-    clientPatch.brand = cleanBrand;
+    if (cleanBrand.length >= 1) {
+      patch.brand = cleanBrand;
+      clientPatch.brand = cleanBrand;
+    } else {
+      patch.brand = deleteField();
+      clientPatch.brand = undefined;
+    }
   }
-  if (updates.color !== undefined && updates.color.trim()) {
+  if (updates.color !== undefined) {
     const cleanColor = stripAtSign(updates.color, 32);
-    patch.color = cleanColor;
-    clientPatch.color = cleanColor;
+    if (cleanColor.length >= 1) {
+      patch.color = cleanColor;
+      clientPatch.color = cleanColor;
+    } else {
+      patch.color = deleteField();
+      clientPatch.color = undefined;
+    }
   }
 
   try {
