@@ -43,11 +43,14 @@
     "vite": "^8.3.0"
   },
   "overrides": {
+    "firebase-tools": {
+      "glob": "^15.0.21"
+    },
     "archiver-utils": {
-      "glob": "^14.0.6"
+      "glob": "^15.0.21"
     },
     "exegesis": {
-      "glob": "^14.0.6"
+      "glob": "^15.0.21"
     }
   }
 }
