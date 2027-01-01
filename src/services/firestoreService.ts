@@ -15,6 +15,8 @@ export type {
   ClaimMessagesPage,
   RolesPage,
   CampusAuditCounts,
+  CampusStats,
+  ItemIntakeRecord,
 } from './firestore/helpers.ts';
 
 export {
@@ -28,6 +30,7 @@ export {
 export {
   subscribeToRealtimeItems,
   fetchItemsPage,
+  fetchActiveCustodyItems,
   fetchUserAuthoredItems,
   fetchItemsByIds,
   syncPublicPreviewStatus,
@@ -38,11 +41,32 @@ export {
   fetchItemPrivateDetails,
   fetchApprovedHandoverContact,
   updateItemStatusInFirestore,
+  updateItemDetailsInFirestore,
   confirmItemCustodyInFirestore,
   expireItemsInFirestore,
+  expireItemsBatchWithAudit,
   fetchCampusAuditCounts,
+  fetchCampusStatsDoc,
+  syncCampusStatsDoc,
   deleteItemFromFirestore,
+  type FetchCampusAuditCountsOptions,
+  type SavedItemResult,
+  type EditableItemDetails,
+  type DeleteItemOptions,
 } from './firestore/items.ts';
+
+export {
+  createOfficerItemWithIntake,
+  fetchItemIntake,
+  saveItemIntake,
+  editDeskItemWithAudit,
+  recordDirectHandover,
+  type OfficerIntakeFields,
+  type CreateOfficerItemParams,
+  type CreateOfficerItemResult,
+  type DeskItemSafeEditParams,
+  type DirectHandoverParams,
+} from './firestore/intake.ts';
 
 export {
   fetchClaimPrivateDetails,
@@ -51,7 +75,17 @@ export {
   saveClaimToFirestore,
   resubmitClaimInFirestore,
   updateClaimStatusInFirestore,
+  withdrawClaimInFirestore,
 } from './firestore/claims.ts';
+
+export {
+  sanitizeAuditSummary,
+  recordAuditLog,
+  fetchAuditLogsPage,
+  fetchAuditLogs,
+  type AuditLogsPage,
+  type FetchAuditLogsOptions,
+} from './firestore/auditLogs.ts';
 
 export { syncUserProfile } from './firestore/profile.ts';
 

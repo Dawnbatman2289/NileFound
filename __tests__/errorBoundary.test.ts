@@ -112,7 +112,7 @@ class MockDocument {
   removeEventListener(): void {}
 }
 
-test('ErrorBoundary renders fallback UI on unhandledrejection window events', async () => {
+test('ErrorBoundary keeps UI alive and emits toast event on unhandledrejection', async () => {
   const g = globalThis as unknown as Record<string, unknown>;
   const prevWindow = g.window;
   const prevDocument = g.document;
@@ -123,6 +123,7 @@ test('ErrorBoundary renders fallback UI on unhandledrejection window events', as
 
   const doc = new MockDocument();
   const listeners = new Map<string, Set<(e: unknown) => void>>();
+  const emittedEvents: Array<{ type: string; detail?: unknown }> = [];
   const mockWin = {
     document: doc,
     HTMLIFrameElement: class {},
@@ -136,6 +137,7 @@ test('ErrorBoundary renders fallback UI on unhandledrejection window events', as
       listeners.get(type)?.delete(cb);
     },
     dispatchEvent(event: { type: string; [key: string]: unknown }) {
+      emittedEvents.push({ type: event.type, detail: event.detail });
       for (const cb of listeners.get(event.type) ?? []) {
         cb(event);
       }
@@ -174,6 +176,20 @@ test('ErrorBoundary renders fallback UI on unhandledrejection window events', as
     });
 
     assert.equal(prevented, true);
+    assert.ok(container.textContent.includes('Healthy screen'));
+    assert.equal(container.textContent.includes('Something went wrong'), false);
+    assert.ok(
+      emittedEvents.some((ev) => ev.type === 'nilefound:unhandled-rejection'),
+      'expected non-destructive toast event to be dispatched'
+    );
+
+    const CrashingChild: React.FC = () => {
+      throw new Error('Fatal render crash');
+    };
+    await React.act(async () => {
+      root.render(React.createElement(ErrorBoundary, null, React.createElement(CrashingChild)));
+    });
+
     assert.ok(container.textContent.includes('Something went wrong'));
     assert.ok(container.textContent.includes('Reload page'));
   } finally {

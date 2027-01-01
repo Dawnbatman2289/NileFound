@@ -15,6 +15,11 @@ export type ItemCategory =
   | 'bag_backpack'
   | 'lab_coat_clothing'
   | 'books_notes'
+  | 'wallet_cards'
+  | 'water_bottle'
+  | 'glasses_watch'
+  | 'earbuds_audio'
+  | 'umbrella'
   | 'other';
 
 export type ItemStatus =
@@ -30,6 +35,31 @@ export type HoldingLocation =
   | 'student_affairs_office'
   | 'faculty_officer'
   | 'library_desk';
+
+/** The 4 physical campus custody desks (excludes peer-to-peer finder_holding). */
+export const DESK_HOLDING_LOCATIONS: readonly HoldingLocation[] = [
+  'security_main_gate',
+  'student_affairs_office',
+  'faculty_officer',
+  'library_desk',
+] as const;
+
+export type IntakeChannel =
+  | 'student_post'
+  | 'desk_walkin'
+  | 'phone'
+  | 'whatsapp'
+  | 'email'
+  | 'patrol';
+
+export type HandoverMethod =
+  | 'student_id'
+  | 'staff_id'
+  | 'verification_question'
+  | 'serial_match'
+  | 'other';
+
+export type ThemeMode = 'system' | 'light' | 'dark';
 
 export interface CampusItem {
   id: string;
@@ -56,16 +86,42 @@ export interface CampusItem {
   // Hidden verification question set by finder
   verificationQuestion?: string;
   verificationAnswer?: string; // stored privately in secrets/verification subcollection
+  // Optional non-PII Officer Rapid Intake fields (never store shelfBin or walk-in contact here)
+  refCode?: string;
+  intakeChannel?: IntakeChannel;
+  brand?: string;
+  color?: string;
   // Contact & privacy
   anonymousContactChannel?: 'whatsapp_relay' | 'security_desk';
   reportedByEmailDomain?: string; // e.g. "nileuniversity.edu.ng"
   createdAt: string;
 }
 
+/** Staff-only subdoc stored at /items/{itemId}/private/intake (all 16 fields from firestore.rules). */
+export interface ItemIntakeRecord {
+  shelfBin?: string;
+  intakeAt?: string;
+  loggedByUid: string;
+  finderName?: string;
+  finderContact?: string;
+  finderAnonymous?: boolean;
+  ownerName?: string;
+  ownerMatricOrStaffId?: string;
+  ownerContact?: string;
+  staffNotes?: string;
+  handoverMethod?: HandoverMethod;
+  collectorName?: string;
+  collectorIdRef?: string;
+  handedOverByUid?: string;
+  handedOverAt?: string;
+  updatedAt: string;
+}
+
 export interface MatchScoreResult {
   score: number; // 0 - 100
   reasons: string[];
   isLikelyMatch: boolean;
+  isDuplicateCandidate: boolean;
 }
 
 export interface FieldInterviewQuestion {
@@ -104,6 +160,7 @@ export interface ClaimRecord {
   claimantEmail: string;
   claimantId?: string;
   finderId?: string;
+  holdingLocation?: HoldingLocation;
   submittedAnswer: string;
   privateLoaded?: boolean;
   status: 'pending' | 'approved' | 'rejected';
@@ -156,6 +213,10 @@ export interface DemoPersonaOption {
   user: User;
 }
 
+/**
+ * Legacy 6-action audit enum kept for backwards compatibility with AuditLogTab.tsx.
+ * M4 will migrate AuditLogTab.tsx to the full 10-action `AuditAction` union below.
+ */
 export type AuditLogAction =
   | 'custody_confirmed'
   | 'claim_approved'
@@ -163,6 +224,27 @@ export type AuditLogAction =
   | 'item_returned'
   | 'item_deleted'
   | 'role_changed';
+
+/** Full 10-action audit log enum matching firestore.rules. */
+export type AuditAction =
+  | AuditLogAction
+  | 'item_logged'
+  | 'item_edited'
+  | 'items_expired'
+  | 'direct_handover';
+
+/** The 9 audit actions readable by Campus Security (excludes role_changed). */
+export const SECURITY_AUDIT_ACTIONS: readonly AuditAction[] = [
+  'custody_confirmed',
+  'claim_approved',
+  'claim_rejected',
+  'item_returned',
+  'item_deleted',
+  'item_logged',
+  'item_edited',
+  'items_expired',
+  'direct_handover',
+] as const;
 
 export type AuditLogTargetType = 'item' | 'claim' | 'role';
 
@@ -175,5 +257,45 @@ export interface AuditLogEntry {
   targetId: string;
   summary: string;
   createdAt: string;
+}
+
+/** Extended audit log record supporting all 10 actions from firestore.rules. */
+export interface AuditLogRecord extends Omit<AuditLogEntry, 'action'> {
+  action: AuditAction;
+}
+
+/** Admin-synced summary snapshot stored at /stats/campus. */
+export interface CampusStats {
+  totalItems: number;
+  totalFound: number;
+  foundReturned: number;
+  totalReturned: number;
+  custodyCount: number;
+  awaitingCustodyCount: number;
+  pendingClaimsCount: number;
+  updatedAt: string;
+  updatedByUid: string;
+}
+
+export interface CampusAuditCounts {
+  totalItems: number;
+  totalFound: number;
+  foundReturned: number;
+  totalReturned: number;
+  custodyCount: number;
+  awaitingCustodyCount: number;
+  pendingClaimsCount: number;
+  /** Per-metric flag set to true when the capped limit(50) count query reached 50 (display as "50+"). */
+  isCapped?: Partial<Record<
+    | 'totalItems'
+    | 'totalFound'
+    | 'foundReturned'
+    | 'totalReturned'
+    | 'custodyCount'
+    | 'awaitingCustodyCount'
+    | 'pendingClaimsCount',
+    boolean
+  >>;
+  source?: 'count_query' | 'stats_doc';
 }
 

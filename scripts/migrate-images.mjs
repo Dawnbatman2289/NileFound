@@ -45,6 +45,7 @@ let lastDoc = null;
 let scanned = 0;
 let migrated = 0;
 let strippedStudentId = 0;
+let skippedNonDataUrls = 0;
 
 while (true) {
   let q = db.collection('items').orderBy('__name__').limit(BATCH_SIZE);
@@ -55,8 +56,17 @@ while (true) {
   for (const itemDoc of snap.docs) {
     scanned += 1;
     const data = itemDoc.data();
-    const hasLegacyImage = typeof data.imageUrl === 'string' && data.imageUrl.length > 0;
+    const hasStringImageUrl = typeof data.imageUrl === 'string' && data.imageUrl.length > 0;
+    const hasLegacyImage = hasStringImageUrl && data.imageUrl.startsWith('data:image/');
+    const isNonDataImageUrl = hasStringImageUrl && !hasLegacyImage;
     const isStudentId = data.category === 'student_id';
+
+    if (isNonDataImageUrl) {
+      skippedNonDataUrls += 1;
+      console.warn(
+        `[migrate-images] Skipping ${itemDoc.id}: imageUrl is not a legacy data:image/ URL (${data.imageUrl.slice(0, 60)}).`
+      );
+    }
 
     if (!hasLegacyImage && !(isStudentId && data.thumbUrl)) continue;
 
@@ -64,11 +74,14 @@ while (true) {
       strippedStudentId += 1;
       if (applyChanges) {
         const batch = db.batch();
-        batch.update(itemDoc.ref, {
-          imageUrl: FieldValue.delete(),
+        const updates = {
           thumbUrl: FieldValue.delete(),
           updatedAt: FieldValue.serverTimestamp(),
-        });
+        };
+        if (hasLegacyImage) {
+          updates.imageUrl = FieldValue.delete();
+        }
+        batch.update(itemDoc.ref, updates);
         batch.delete(itemDoc.ref.collection('media').doc('full'));
         await batch.commit();
       }
@@ -107,6 +120,7 @@ console.log(
       scanned,
       migratedLegacyPhotos: migrated,
       strippedStudentIdPhotos: strippedStudentId,
+      skippedNonDataUrls,
     },
     null,
     2

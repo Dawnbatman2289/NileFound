@@ -85,30 +85,32 @@ export const ShareItemButtons: React.FC<ShareItemButtonsProps> = ({ item, compac
         href={whatsappHref}
         target="_blank"
         rel="noopener noreferrer"
+        aria-label={`Share ${item.title} on WhatsApp`}
         className={`inline-flex items-center gap-1.5 ${sizeClass} rounded-[10px] bg-[#25D366]/15 hover:bg-[#25D366]/25 text-[#1B5633] dark:text-[#75CE9A] border border-[#2F7D4F]/30 font-semibold transition-colors`}
       >
-        <Share2 className="w-3.5 h-3.5" />
-        <span>Share on WhatsApp</span>
+        <Share2 className="w-3.5 h-3.5 shrink-0" />
+        <span>{compact ? 'WhatsApp' : 'Share on WhatsApp'}</span>
       </a>
 
       <button
         type="button"
         onClick={() => void handleCopy()}
+        aria-label={`Copy link for ${item.title}`}
         className={`inline-flex items-center gap-1.5 ${sizeClass} rounded-[10px] border border-[#857C70] dark:border-[#787065] bg-white dark:bg-[#28241F] text-[#1F1B16] dark:text-[#F5F1EA] hover:bg-[#F5EFE4] dark:hover:bg-[#332E27] font-medium transition-colors cursor-pointer`}
       >
         {copyStatus === 'copied' ? (
-          <Check className="w-3.5 h-3.5 text-[#2F7D4F] dark:text-[#75CE9A]" />
+          <Check className="w-3.5 h-3.5 text-[#2F7D4F] dark:text-[#75CE9A] shrink-0" />
         ) : copyStatus === 'failed' ? (
-          <AlertCircle className="w-3.5 h-3.5 text-[#9B1C1C] dark:text-[#F87171]" />
+          <AlertCircle className="w-3.5 h-3.5 text-[#9B1C1C] dark:text-[#F87171] shrink-0" />
         ) : (
-          <Link2 className="w-3.5 h-3.5" />
+          <Link2 className="w-3.5 h-3.5 shrink-0" />
         )}
         <span>
           {copyStatus === 'copied'
-            ? 'Link Copied'
+            ? 'Copied'
             : copyStatus === 'failed'
-              ? 'Copy Failed'
-              : 'Copy Link'}
+              ? 'Failed'
+              : compact ? 'Copy' : 'Copy Link'}
         </span>
       </button>
     </div>

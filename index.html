@@ -8,23 +8,33 @@
     <meta property="og:title" content="NileFound - Nile University Lost &amp; Found" />
     <meta property="og:description" content="A lightweight, privacy-conscious campus Lost and Found PWA engineered for Nile University of Nigeria, Abuja." />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="/og-card.png" />
+    <meta property="og:url" content="https://nilefound.ai.studio/" />
+    <meta property="og:image" content="https://nilefound.ai.studio/og-card.png" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:image" content="/og-card.png" />
+    <meta name="twitter:image" content="https://nilefound.ai.studio/og-card.png" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta name="robots" content="noindex, nofollow" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#FAF6EF" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141311" />
+    <script src="/theme-init.js"></script>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icons/icon-192.png" type="image/png" sizes="192x192" />
     <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <style>
+      html, body { background-color: #FAF6EF; color: #1F1B16; margin: 0; }
+      @media (prefers-color-scheme: dark) {
+        html:not([data-theme="light"]), html:not([data-theme="light"]) body { background-color: #141311; color: #F5F1EA; }
+      }
+      html.dark, html.dark body { background-color: #141311; color: #F5F1EA; }
+    </style>
   </head>
   <body>
     <div id="root">
       <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,sans-serif;padding:24px;text-align:center;">
         <div>
-          <p style="font-size:18px;font-weight:700;margin:0 0 6px;">NileFound</p>
+          <p style="font-size:18px;font-weight:700;margin:0 0 6px;letter-spacing:-0.015em;">NileFound</p>
           <p style="font-size:13px;opacity:0.75;margin:0;">Loading Nile University campus notice board…</p>
         </div>
       </div>

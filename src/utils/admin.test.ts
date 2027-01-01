@@ -269,3 +269,76 @@ test('findItemsNeedingExpiryPersistence detects items expired on read whose pers
   assert.deepEqual(findItemsNeedingExpiryPersistence(marked, marked), []);
 });
 
+test('canStaffModerateItem fails closed for Security when holdingLocation is undefined', () => {
+  assert.equal(canStaffModerateItem(false, undefined), false);
+  assert.equal(canStaffModerateItem(true, undefined), true);
+});
+
+test('generateCampusAuditReport excludes returned and expired items from active desk custody counts', () => {
+  const items: CampusItem[] = [
+    {
+      id: 'g-open', type: 'found', title: 'Keys', category: 'keys', description: '', location: 'Main Campus Gate',
+      dateLostOrFound: '2026-12-01', status: 'open', holdingLocation: 'security_main_gate', createdAt: '2026-12-01T10:00:00Z',
+    },
+    {
+      id: 'g-ret', type: 'found', title: 'ID', category: 'student_id', description: '', location: 'Main Campus Gate',
+      dateLostOrFound: '2026-12-01', status: 'returned', holdingLocation: 'security_main_gate', createdAt: '2026-12-01T10:00:00Z',
+    },
+    {
+      id: 'g-exp', type: 'found', title: 'Bottle', category: 'water_bottle', description: '', location: 'Main Campus Gate',
+      dateLostOrFound: '2026-09-01', status: 'expired', holdingLocation: 'security_main_gate', createdAt: '2026-09-01T10:00:00Z',
+    },
+    {
+      id: 'sa-exp', type: 'found', title: 'Umbrella', category: 'umbrella', description: '', location: 'Student Centre',
+      dateLostOrFound: '2026-09-01', status: 'expired', holdingLocation: 'student_affairs_office', createdAt: '2026-09-01T10:00:00Z',
+    },
+  ];
+  const report = generateCampusAuditReport(items, []);
+  assert.equal(report.heldAtGate, 1);
+  assert.equal(report.heldAtStudentAffairs, 0);
+});
+
+test('computeCampusAnalytics groups building aliases, computes aging buckets, and buildShiftHandoverSummary stays PII-free', async () => {
+  const { computeCampusAnalytics, buildShiftHandoverSummary } = await import('./admin.ts');
+  const nowMs = new Date('2026-12-31T12:00:00Z').getTime();
+  const items: CampusItem[] = [
+    {
+      id: '1', type: 'found', title: 'Calc', category: 'calculator', description: '', location: 'Block A',
+      dateLostOrFound: '2026-12-20', status: 'open', holdingLocation: 'security_main_gate',
+      custodyStatus: 'confirmed', createdAt: '2026-12-20T12:00:00Z', // 11 days old (>7d)
+    },
+    {
+      id: '2', type: 'found', title: 'Phone', category: 'phone_tech', description: '', location: 'Niger House',
+      dateLostOrFound: '2026-12-10', status: 'verified', holdingLocation: 'library_desk',
+      custodyStatus: 'confirmed', createdAt: '2026-12-10T12:00:00Z', // 21 days old (>14d)
+    },
+    {
+      id: '3', type: 'found', title: 'Bottle', category: 'water_bottle', description: '', location: 'Main Campus Gate',
+      dateLostOrFound: '2026-11-25', status: 'open', holdingLocation: 'student_affairs_office',
+      custodyStatus: 'awaiting_dropoff', createdAt: '2026-11-25T12:00:00Z', // 36 days old (>30d)
+    },
+    {
+      id: '4', type: 'found', title: 'Keys', category: 'keys', description: '', location: 'Niger House',
+      dateLostOrFound: '2026-12-29', status: 'returned', holdingLocation: 'security_main_gate',
+      createdAt: '2026-12-29T12:00:00Z', // 2 days
+    },
+  ];
+  const analytics = computeCampusAnalytics(items, [], nowMs);
+  assert.equal(analytics.activeCustodyTotal, 3);
+  assert.equal(analytics.awaitingDropoffTotal, 1);
+  assert.equal(analytics.unclaimedAging.over7Days, 3);
+  assert.equal(analytics.unclaimedAging.over14Days, 2);
+  assert.equal(analytics.unclaimedAging.over30Days, 1);
+  assert.equal(analytics.medianDaysToReturn, 2.5);
+  // Block A + Niger House + Niger House merged into a single hotspot count of 3!
+  assert.equal(analytics.buildingHotspots[0].location, 'Niger House');
+  assert.equal(analytics.buildingHotspots[0].count, 3);
+
+  const summary = buildShiftHandoverSummary(items, 4, 'Main Gate', new Date(nowMs));
+  assert.ok(summary.includes('Active custody items: 3'));
+  assert.ok(summary.includes('Awaiting drop-off: 1'));
+  assert.ok(summary.includes('Verified / ready for pickup: 1'));
+  assert.ok(summary.includes('Pending claims to review: 4'));
+  assert.ok(!summary.includes('@'));
+});
+

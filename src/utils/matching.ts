@@ -18,8 +18,8 @@
  * S >= 0.85 (85%) -> Duplicate Post Flag Warning
  */
 
-import { CampusItem, MatchScoreResult } from '../types/index.ts';
-import { CAMPUS_CLUSTERS } from '../config/catalog.ts';
+import { CampusItem, ItemCategory, ItemType, MatchScoreResult } from '../types/index.ts';
+import { getLocationClusterIds, resolveLocationEntry } from '../config/locations.ts';
 
 /**
  * Tokenizes text into normalized lowercase words, stripping punctuation and stopwords.
@@ -76,8 +76,8 @@ export function calculateTemporalDecay(dateLostStr: string, dateFoundStr: string
 
 /**
  * Campus Location Proximity: L(q, d)
- * 1.0 if exact location match
- * 0.5 if in the same campus cluster (e.g. STEM cluster: Ubangi, Volta, Congo)
+ * 1.0 if exact location string match OR same canonical campus location via alias table
+ * 0.5 if in the same on-campus cluster (off-campus sites like Asokoro Hostel never cluster with Jabi)
  * 0.0 otherwise
  */
 export function calculateLocationProximity(locA: string, locB: string): number {
@@ -87,23 +87,15 @@ export function calculateLocationProximity(locA: string, locB: string): number {
   if (!normA || !normB) return 0.0;
   if (normA === normB) return 1.0;
 
-  // Free-text places are allowed, so a short word ("hall", "gate") must not match every
-  // cluster entry that happens to contain it. A typed place matches a cluster entry when:
-  // - it is exactly that entry, or
-  // - it contains the whole entry ("behind block a" contains "block a"), or
-  // - it is a long enough part of a longer entry ("ubangi house" in "ubangi house (stem labs)").
-  const MIN_PARTIAL_MATCH_LENGTH = 8;
-  const clusterContains = (normCluster: string[], norm: string): boolean =>
-    normCluster.some(
-      (c) => c === norm || norm.includes(c) || (norm.length >= MIN_PARTIAL_MATCH_LENGTH && c.includes(norm))
-    );
+  const entryA = resolveLocationEntry(locA);
+  const entryB = resolveLocationEntry(locB);
+  if (entryA && entryB && entryA.id === entryB.id) return 1.0;
 
-  for (const clusterLocations of Object.values(CAMPUS_CLUSTERS)) {
-    const normCluster = clusterLocations.map(l => l.toLowerCase());
-    if (clusterContains(normCluster, normA) && clusterContains(normCluster, normB)) return 0.5;
-  }
-
-  return 0.0;
+  const clustersA = getLocationClusterIds(locA);
+  if (clustersA.length === 0) return 0.0;
+  const clusterSetA = new Set(clustersA);
+  const clustersB = getLocationClusterIds(locB);
+  return clustersB.some((zone) => clusterSetA.has(zone)) ? 0.5 : 0.0;
 }
 
 /**
@@ -123,7 +115,7 @@ export function calculateMatchScore(lostItem: CampusItem, foundItem: CampusItem)
   if (locationScore === 1.0) {
     reasons.push(`Exact location match: ${lostItem.location}`);
   } else if (locationScore === 0.5) {
-    reasons.push(`Adjacent campus cluster area`);
+    reasons.push('Adjacent campus cluster area');
   }
 
   // 3. Temporal Decay (w_t = 0.20)
@@ -134,9 +126,9 @@ export function calculateMatchScore(lostItem: CampusItem, foundItem: CampusItem)
     reasons.push('Moderate temporal proximity (within ~5 days)');
   }
 
-  // 4. Jaccard Keyword Similarity (w_k = 0.15)
-  const fullTextLost = `${lostItem.title} ${lostItem.description}`;
-  const fullTextFound = `${foundItem.title} ${foundItem.description}`;
+  // 4. Jaccard Keyword Similarity (w_k = 0.15) — includes brand/color when supplied
+  const fullTextLost = `${lostItem.title} ${lostItem.brand ?? ''} ${lostItem.color ?? ''} ${lostItem.description}`;
+  const fullTextFound = `${foundItem.title} ${foundItem.brand ?? ''} ${foundItem.color ?? ''} ${foundItem.description}`;
   const jaccardScore = calculateJaccardSimilarity(fullTextLost, fullTextFound);
   if (jaccardScore >= 0.25) {
     reasons.push(`Strong textual similarity (Jaccard: ${(jaccardScore * 100).toFixed(0)}%)`);
@@ -161,7 +153,8 @@ export function calculateMatchScore(lostItem: CampusItem, foundItem: CampusItem)
   return {
     score: normalizedPercentage,
     reasons,
-    isLikelyMatch
+    isLikelyMatch,
+    isDuplicateCandidate,
   };
 }
 
@@ -185,6 +178,36 @@ export function isWithinMatchingWindow(
 export interface RankedItemMatch {
   item: CampusItem;
   result: MatchScoreResult;
+}
+
+export interface LiveMatchDraft {
+  id?: string;
+  type: ItemType;
+  category: ItemCategory | '';
+  title?: string;
+  description?: string;
+  location?: string;
+  brand?: string;
+  color?: string;
+  dateLostOrFound?: string;
+}
+
+function draftToTemporaryItem(draft: LiveMatchDraft, nowMs: number): CampusItem {
+  const isoNow = new Date(nowMs).toISOString();
+  return {
+    id: draft.id ?? '__draft__',
+    type: draft.type,
+    category: (draft.category || 'other') as ItemCategory,
+    title: draft.title ?? '',
+    description: draft.description ?? '',
+    location: draft.location ?? '',
+    brand: draft.brand,
+    color: draft.color,
+    dateLostOrFound: draft.dateLostOrFound || isoNow.slice(0, 10),
+    status: 'open',
+    holdingLocation: 'finder_holding',
+    createdAt: isoNow,
+  };
 }
 
 export function findMatchingItems(
@@ -214,5 +237,48 @@ export function findMatchingItems(
     .filter(({ result }) => result.isLikelyMatch)
     .sort((a, b) => b.result.score - a.result.score)
     .slice(0, maxResults);
+}
+
+/**
+ * Surfaces live opposite-type matches while a student or officer fills out a report/intake form.
+ */
+export function findLiveMatches(
+  draft: LiveMatchDraft,
+  candidates: CampusItem[],
+  max = 3,
+  nowMs = Date.now()
+): RankedItemMatch[] {
+  if (!draft.category && !(draft.title?.trim())) return [];
+  const temp = draftToTemporaryItem(draft, nowMs);
+  return findMatchingItems(temp, candidates, { nowMs, limit: max });
+}
+
+/**
+ * Surfaces likely same-type duplicate notices (`isDuplicateCandidate`, score >= 85) during drafting.
+ */
+export function findDuplicateCandidates(
+  draft: LiveMatchDraft,
+  candidates: CampusItem[],
+  max = 2,
+  nowMs = Date.now()
+): RankedItemMatch[] {
+  if (!draft.category || !draft.location?.trim()) return [];
+  const temp = draftToTemporaryItem(draft, nowMs);
+
+  return candidates
+    .filter(
+      (candidate) =>
+        candidate.id !== temp.id &&
+        candidate.type === temp.type &&
+        (candidate.status === 'open' || candidate.status === 'claim_requested') &&
+        isWithinMatchingWindow(candidate, nowMs, MATCH_LOOKBACK_DAYS)
+    )
+    .map((candidate) => ({
+      item: candidate,
+      result: calculateMatchScore(temp, candidate),
+    }))
+    .filter(({ result }) => result.isDuplicateCandidate)
+    .sort((a, b) => b.result.score - a.result.score)
+    .slice(0, max);
 }
 

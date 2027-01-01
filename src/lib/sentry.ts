@@ -6,6 +6,8 @@
  * Includes beforeSend scrubbing for user emails, authorization headers, and verification answers.
  */
 
+import { scrubPiiText } from '../utils/piiDetector.ts';
+
 interface ParsedDsn {
   endpoint: string;
   publicKey: string;
@@ -44,6 +46,7 @@ const SENSITIVE_KEY_PATTERN = /^(authorization|cookie|set-cookie|x-api-key|token
 function parseDsn(dsn: string): ParsedDsn | null {
   try {
     const url = new URL(dsn);
+    if (url.protocol !== 'https:') return null;
     const projectId = url.pathname.replace(/^\/+/, '');
     if (!url.username || !projectId) return null;
     return {
@@ -56,8 +59,7 @@ function parseDsn(dsn: string): ParsedDsn | null {
 }
 
 export function scrubSensitiveText(text: string): string {
-  return text
-    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[redacted-email]')
+  return scrubPiiText(text)
     .replace(
       /((?:verificationAnswer|submittedAnswer|expectedAnswer)\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s\n,;]+)/gi,
       '$1[redacted-answer]'

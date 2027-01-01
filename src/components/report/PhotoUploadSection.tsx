@@ -1,5 +1,13 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Multi-photo uploader with drag-and-drop zone, mobile Take Photo (capture="environment"),
+ * Rotate 90° action, and Set as Cover reordering.
+ */
+
 import React, { useEffect, useRef, useState } from 'react';
-import { CheckCircle, Lock, Upload } from 'lucide-react';
+import { Camera, CheckCircle, Lock, RotateCw, Star, Upload } from 'lucide-react';
 import { isValidDisplayImageUrl, type CompressionResult } from '../../utils/imageCompressor.ts';
 
 interface PhotoUploadSectionProps {
@@ -12,6 +20,10 @@ interface PhotoUploadSectionProps {
   photoNotice?: string | null;
   fileInputRef: React.RefObject<HTMLInputElement | null>;
   onImageChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onDropFiles?: (files: File[]) => void;
+  onRotatePhotoAt?: (index: number) => void;
+  onSetCoverPhoto?: (index: number) => void;
+  rotatingIndex?: number | null;
   onRemoveImage: () => void;
   onRemovePhotoAt?: (index: number) => void;
   onPickerOpen?: () => void;
@@ -29,6 +41,10 @@ export const PhotoUploadSection: React.FC<PhotoUploadSectionProps> = ({
   photoNotice,
   fileInputRef,
   onImageChange,
+  onDropFiles,
+  onRotatePhotoAt,
+  onSetCoverPhoto,
+  rotatingIndex = null,
   onRemoveImage,
   onRemovePhotoAt,
   onPickerOpen,
@@ -36,7 +52,9 @@ export const PhotoUploadSection: React.FC<PhotoUploadSectionProps> = ({
   onInvalidPreview,
 }) => {
   const [failedUrls, setFailedUrls] = useState<Set<string>>(() => new Set());
+  const [isDragging, setIsDragging] = useState(false);
   const triggerButtonRef = useRef<HTMLButtonElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
   const pickerPendingRef = useRef(false);
   const cancelTimerRef = useRef<number | null>(null);
   const onPickerCancelRef = useRef(onPickerCancel);
@@ -70,7 +88,7 @@ export const PhotoUploadSection: React.FC<PhotoUploadSectionProps> = ({
       if (cancelTimerRef.current) window.clearTimeout(cancelTimerRef.current);
       cancelTimerRef.current = window.setTimeout(() => {
         if (!pickerPendingRef.current) return;
-        const hasChosenFile = Boolean(fileInputRef.current?.files?.length);
+        const hasChosenFile = Boolean(fileInputRef.current?.files?.length || cameraInputRef.current?.files?.length);
         pickerPendingRef.current = false;
         if (!hasChosenFile) {
           onPickerCancelRef.current?.();
@@ -103,11 +121,12 @@ export const PhotoUploadSection: React.FC<PhotoUploadSectionProps> = ({
 
   const canAddMore = activePhotos.length < 3;
 
-  const handleOpenPicker = () => {
+  const handleOpenPicker = (mode: 'gallery' | 'camera') => {
     if (isCompressing || !canAddMore) return;
     pickerPendingRef.current = true;
     onPickerOpen?.();
-    fileInputRef.current?.click();
+    if (mode === 'camera') cameraInputRef.current?.click();
+    else fileInputRef.current?.click();
   };
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -124,6 +143,26 @@ export const PhotoUploadSection: React.FC<PhotoUploadSectionProps> = ({
     onImageChange(e);
   };
 
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    if (!isCompressing && canAddMore) setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+    if (isCompressing || !canAddMore) return;
+    const files = Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith('image/'));
+    if (files.length > 0 && onDropFiles) {
+      onDropFiles(files);
+    }
+  };
+
   const handleRemoveAt = (idx: number) => {
     if (onRemovePhotoAt) {
       onRemovePhotoAt(idx);
@@ -134,7 +173,16 @@ export const PhotoUploadSection: React.FC<PhotoUploadSectionProps> = ({
   };
 
   return (
-    <div className="border border-dashed border-[#857C70] dark:border-[#787065] hover:border-[#0F6E6E] rounded-[10px] p-4 text-center bg-[#FAF6EF]/40 dark:bg-[#141311]/40 transition-colors">
+    <div
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      className={`border border-dashed rounded-[10px] p-4 text-center transition-colors ${
+        isDragging
+          ? 'border-[#0F6E6E] bg-[#E7F3F3]/60 dark:bg-[#0D2D2D]/60'
+          : 'border-[#857C70] dark:border-[#787065] hover:border-[#0F6E6E] bg-[#FAF6EF]/40 dark:bg-[#141311]/40'
+      }`}
+    >
       <input
         ref={fileInputRef}
         id="report-photo-upload"
@@ -146,34 +194,63 @@ export const PhotoUploadSection: React.FC<PhotoUploadSectionProps> = ({
         aria-hidden="true"
         className="hidden"
       />
-      <button
-        ref={triggerButtonRef}
-        type="button"
-        onClick={handleOpenPicker}
-        disabled={isCompressing || !canAddMore}
-        className="w-full min-h-[44px] py-1 px-2 rounded-[8px] flex flex-col items-center gap-1.5 cursor-pointer disabled:opacity-60"
-      >
-        <Upload className="w-6 h-6 text-[#0F6E6E] dark:text-[#199595]" />
-        <span className="text-sm font-medium text-[#1F1B16] dark:text-[#F5F1EA]">
-          {activePhotos.length === 0
-            ? 'Attach Photos (Optional, up to 3)'
-            : canAddMore
-              ? `Add Another Photo (${activePhotos.length}/3)`
-              : 'Maximum 3 Photos Attached'}
-        </span>
-        <span className="text-sm text-[#5C554C] dark:text-[#A8A095]">
-          Compressed on your device under 100KB each to save mobile data
-        </span>
-      </button>
+      <input
+        ref={cameraInputRef}
+        id="report-photo-camera"
+        type="file"
+        accept="image/*"
+        capture="environment"
+        onChange={handleFileInputChange}
+        tabIndex={-1}
+        aria-hidden="true"
+        className="hidden"
+      />
+
+      <div className="space-y-2.5">
+        <div className="space-y-1">
+          <p className="text-sm font-medium text-[#1F1B16] dark:text-[#F5F1EA]">
+            {activePhotos.length === 0
+              ? 'Attach Photos (Optional, up to 3)'
+              : canAddMore
+                ? `Add Another Photo (${activePhotos.length}/3)`
+                : 'Maximum 3 Photos Attached'}
+          </p>
+          <p className="text-xs text-[#5C554C] dark:text-[#A8A095]">
+            {isDragging ? 'Drop photos here to attach' : 'Drag & drop here, take a photo, or pick from gallery. Compressed on device.'}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => handleOpenPicker('camera')}
+            disabled={isCompressing || !canAddMore}
+            className="min-h-[44px] px-3 py-2 rounded-[10px] border border-[#0F6E6E]/40 bg-white dark:bg-[#1E1C18] hover:bg-[#E7F3F3] dark:hover:bg-[#0D2D2D] text-xs font-semibold text-[var(--color-accent-ink)] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 btn-campus"
+          >
+            <Camera className="w-4 h-4 shrink-0" />
+            <span>Take Photo</span>
+          </button>
+          <button
+            ref={triggerButtonRef}
+            type="button"
+            onClick={() => handleOpenPicker('gallery')}
+            disabled={isCompressing || !canAddMore}
+            className="min-h-[44px] px-3 py-2 rounded-[10px] border border-[#857C70] dark:border-[#787065] bg-white dark:bg-[#1E1C18] hover:bg-[#F5EFE4] dark:hover:bg-[#28241F] text-xs font-semibold text-[#1F1B16] dark:text-[#F5F1EA] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 btn-campus"
+          >
+            <Upload className="w-4 h-4 shrink-0" />
+            <span>Gallery</span>
+          </button>
+        </div>
+      </div>
 
       {isCompressing && (
-        <p role="status" className="text-sm text-[#0F6E6E] dark:text-[#199595] font-medium mt-2">
+        <p role="status" className="text-sm text-[var(--color-accent-ink)] font-medium mt-2.5">
           Compressing photo in device memory{compressionProgress > 0 ? ` (${compressionProgress}%)` : ''}...
         </p>
       )}
 
       {photoNotice && (
-        <p role="status" className="mt-2 text-xs font-medium text-[#7A5000] dark:text-[#F9CF7C] bg-[#FEF7E9] dark:bg-[#2B210A] border border-[#E8A317]/35 rounded-[8px] px-3 py-2 text-left">
+        <p role="status" className="mt-2.5 text-xs font-medium text-[#7A5000] dark:text-[#F9CF7C] bg-[#FEF7E9] dark:bg-[#2B210A] border border-[#E8A317]/35 rounded-[8px] px-3 py-2 text-left">
           {photoNotice}
         </p>
       )}
@@ -186,48 +263,75 @@ export const PhotoUploadSection: React.FC<PhotoUploadSectionProps> = ({
                 ? photo.previewUrl
                 : null;
             if (!validPreviewUrl) return null;
+            const isRotatingThis = rotatingIndex === idx;
             return (
               <div
                 key={photo.previewUrl}
-                className="flex items-center justify-between gap-2 bg-white dark:bg-[#1E1C18] border border-[#C4BBAF] dark:border-[#3E3931] rounded-[10px] p-2.5 sm:p-3 text-sm text-[#1F1B16] dark:text-[#F5F1EA] text-left"
+                className="bg-white dark:bg-[#1E1C18] border border-[#C4BBAF] dark:border-[#3E3931] rounded-[10px] p-2.5 text-sm text-[#1F1B16] dark:text-[#F5F1EA] text-left space-y-2"
               >
-                <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                  <img
-                    src={validPreviewUrl}
-                    alt={`Uploaded item preview ${idx + 1}`}
-                    className="w-11 h-11 sm:w-12 sm:h-12 object-cover rounded-[8px] border border-[#C4BBAF] dark:border-[#3E3931] bg-[#FAF6EF] dark:bg-[#141311] shrink-0"
-                    loading="lazy"
-                    decoding="async"
-                    width={48}
-                    height={48}
-                    onLoad={(e) => {
-                      if (e.currentTarget.naturalWidth === 0) {
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <img
+                      src={validPreviewUrl}
+                      alt={`Uploaded item preview ${idx + 1}`}
+                      className="w-12 h-12 object-cover rounded-[8px] border border-[#C4BBAF] dark:border-[#3E3931] bg-[#FAF6EF] dark:bg-[#141311] shrink-0"
+                      loading="eager"
+                      decoding="async"
+                      width={48}
+                      height={48}
+                      onLoad={(e) => {
+                        if (e.currentTarget.naturalWidth === 0) {
+                          setFailedUrls((prev) => new Set(prev).add(photo.previewUrl));
+                          handleRemoveAt(idx);
+                          onInvalidPreview?.('Selected image could not be displayed. Choose a different photo.');
+                        }
+                      }}
+                      onError={() => {
                         setFailedUrls((prev) => new Set(prev).add(photo.previewUrl));
                         handleRemoveAt(idx);
                         onInvalidPreview?.('Selected image could not be displayed. Choose a different photo.');
-                      }
-                    }}
-                    onError={() => {
-                      setFailedUrls((prev) => new Set(prev).add(photo.previewUrl));
-                      handleRemoveAt(idx);
-                      onInvalidPreview?.('Selected image could not be displayed. Choose a different photo.');
-                    }}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <span className="font-semibold block text-sm truncate">
-                      Photo {idx + 1}{idx === 0 ? ' (Cover)' : ''} · {photo.compressedSizeKb} KB
-                    </span>
-                    <span className="text-xs text-[#5C554C] dark:text-[#A8A095] block truncate">
-                      From {photo.originalSizeKb} KB (-{photo.reductionPercentage}%)
-                    </span>
+                      }}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <span className="font-semibold block text-sm truncate">
+                        Photo {idx + 1}{idx === 0 ? ' (Cover)' : ''} · {photo.compressedSizeKb} KB
+                      </span>
+                      <span className="text-xs text-[#5C554C] dark:text-[#A8A095] block truncate">
+                        From {photo.originalSizeKb} KB (-{photo.reductionPercentage}%)
+                      </span>
+                    </div>
                   </div>
+                  <CheckCircle className="hidden sm:block w-5 h-5 text-[#2F7D4F] shrink-0" aria-hidden="true" />
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <CheckCircle className="hidden sm:block w-5 h-5 text-[#2F7D4F] shrink-0" />
+
+                <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[#C4BBAF]/50 dark:border-[#3E3931]/60">
+                  {idx > 0 && onSetCoverPhoto && (
+                    <button
+                      type="button"
+                      disabled={isCompressing || isRotatingThis}
+                      onClick={() => onSetCoverPhoto(idx)}
+                      className="min-h-[40px] px-2.5 rounded-[8px] border border-[#C4BBAF] dark:border-[#3E3931] text-xs font-medium text-[#1F1B16] dark:text-[#F5F1EA] hover:border-[#0F6E6E] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    >
+                      <Star className="w-3.5 h-3.5 text-[#E8A317]" />
+                      <span>Set as Cover</span>
+                    </button>
+                  )}
+                  {onRotatePhotoAt && (
+                    <button
+                      type="button"
+                      disabled={isCompressing || isRotatingThis}
+                      onClick={() => onRotatePhotoAt(idx)}
+                      className="min-h-[40px] px-2.5 rounded-[8px] border border-[#C4BBAF] dark:border-[#3E3931] text-xs font-medium text-[#1F1B16] dark:text-[#F5F1EA] hover:border-[#0F6E6E] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    >
+                      <RotateCw className={`w-3.5 h-3.5 ${isRotatingThis ? 'animate-spin' : ''}`} />
+                      <span>{isRotatingThis ? 'Rotating…' : 'Rotate 90°'}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
+                    disabled={isRotatingThis}
                     onClick={() => handleRemoveAt(idx)}
-                    className="text-xs font-medium text-[#9B1C1C] dark:text-[#F87171] hover:underline min-h-[44px] px-2 cursor-pointer"
+                    className="ml-auto text-xs font-semibold text-[#9B1C1C] dark:text-[#F87171] hover:underline min-h-[40px] px-2.5 cursor-pointer disabled:opacity-50"
                   >
                     Remove
                   </button>

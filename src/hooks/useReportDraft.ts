@@ -1,5 +1,12 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { HoldingLocation, ItemCategory, ItemType, ReportPrefill, UserRole } from '../types/index.ts';
+import {
+  HoldingLocation,
+  IntakeChannel,
+  ItemCategory,
+  ItemType,
+  ReportPrefill,
+  UserRole,
+} from '../types/index.ts';
 import { detectPii } from '../utils/piiDetector.ts';
 import {
   compressImageFile,
@@ -13,6 +20,33 @@ import { reportError } from '../components/ErrorBoundary.tsx';
 import { isListedLocation, MIN_CUSTOM_LOCATION_LENGTH, normalizeCustomLocation } from '../config/locations.ts';
 
 const DRAFT_STORAGE_KEY = 'nilefound_report_draft_v1';
+const OFFICER_DEFAULTS_STORAGE_KEY = 'nilefound_officer_defaults_v1';
+const DRAFT_SAVE_DEBOUNCE_MS = 300;
+
+export interface StickyOfficerDefaults {
+  holdingLocation?: HoldingLocation;
+  location?: string;
+  intakeChannel?: IntakeChannel;
+}
+
+export function loadStickyOfficerDefaults(): StickyOfficerDefaults {
+  try {
+    const raw = localStorage.getItem(OFFICER_DEFAULTS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as StickyOfficerDefaults;
+    return typeof parsed === 'object' && parsed !== null ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveStickyOfficerDefaults(defaults: StickyOfficerDefaults): void {
+  try {
+    localStorage.setItem(OFFICER_DEFAULTS_STORAGE_KEY, JSON.stringify(defaults));
+  } catch (err) {
+    reportError('Save sticky officer defaults failed', err);
+  }
+}
 
 interface UseReportDraftOptions {
   isOpen: boolean;
@@ -68,6 +102,22 @@ export function validateReportInputs(fields: {
   return null;
 }
 
+type DraftPayload = {
+  reportType: ItemType;
+  title: string;
+  category: ItemCategory | '';
+  location: string;
+  locationDetails: string;
+  description: string;
+  dateLostOrFound: string;
+  holdingLocation: HoldingLocation;
+  verificationQuestion: string;
+  refCode?: string;
+  brand?: string;
+  color?: string;
+  intakeChannel?: IntakeChannel;
+};
+
 export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved, onDraftCleared }: UseReportDraftOptions) {
   const [reportType, setReportType] = useState<ItemType>('lost');
   const [title, setTitle] = useState('');
@@ -81,6 +131,10 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
   const [holdingLocation, setHoldingLocation] = useState<HoldingLocation>('finder_holding');
   const [verificationQuestion, setVerificationQuestion] = useState('');
   const [verificationAnswer, setVerificationAnswer] = useState('');
+  const [refCode, setRefCode] = useState('');
+  const [brand, setBrand] = useState('');
+  const [color, setColor] = useState('');
+  const [intakeChannel, setIntakeChannel] = useState<IntakeChannel>('student_post');
   const [compressionResults, setCompressionResultsState] = useState<CompressionResult[]>([]);
   const [isCompressing, setIsCompressing] = useState(false);
   const [compressionProgress, setCompressionProgress] = useState(0);
@@ -90,6 +144,25 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
 
   const previewUrlsRef = useRef<string[]>([]);
   const compressionCountRef = useRef(0);
+  const draftSaveTimerRef = useRef<number | null>(null);
+  const pendingDraftRef = useRef<DraftPayload | null>(null);
+
+  const flushDraftSave = useCallback(() => {
+    if (draftSaveTimerRef.current !== null) {
+      window.clearTimeout(draftSaveTimerRef.current);
+      draftSaveTimerRef.current = null;
+    }
+    const payload = pendingDraftRef.current;
+    if (!payload) return;
+    pendingDraftRef.current = null;
+    try {
+      localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(payload));
+      onDraftSavedRef.current();
+    } catch (err) {
+      reportError('Save report draft failed', err);
+    }
+  }, []);
+
   const setCompressionResults = useCallback((next: CompressionResult[]) => {
     const nextUrls = new Set(next.map((r) => r.previewUrl));
     previewUrlsRef.current.forEach((url) => {
@@ -131,6 +204,18 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
 
   useEffect(() => {
     return () => {
+      if (draftSaveTimerRef.current !== null) {
+        window.clearTimeout(draftSaveTimerRef.current);
+        draftSaveTimerRef.current = null;
+      }
+      if (pendingDraftRef.current) {
+        try {
+          localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(pendingDraftRef.current));
+        } catch {
+          // ignore unload storage errors
+        }
+        pendingDraftRef.current = null;
+      }
       previewUrlsRef.current.forEach((url) => {
         if (url.startsWith('blob:')) URL.revokeObjectURL(url);
       });
@@ -152,7 +237,15 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
   const isFoundStudentId = reportType === 'found' && isStudentId;
 
   const resetEmptyFields = useCallback((prefill?: ReportPrefill | null) => {
-    const defaults = buildInitialReportFields(prefill, userRoleRef.current);
+    const isOfficer = userRoleRef.current === 'security' || userRoleRef.current === 'admin';
+    const sticky = isOfficer ? loadStickyOfficerDefaults() : {};
+    const defaults = buildInitialReportFields(
+      prefill ?? (sticky.holdingLocation || sticky.location ? {
+        holdingLocation: sticky.holdingLocation,
+        location: sticky.location,
+      } : null),
+      userRoleRef.current
+    );
     setReportType(defaults.type);
     setCategory(defaults.category);
     setLocation(defaults.location);
@@ -164,6 +257,10 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
     setHoldingLocation(defaults.holdingLocation);
     setVerificationQuestion('');
     setVerificationAnswer('');
+    setRefCode('');
+    setBrand('');
+    setColor('');
+    setIntakeChannel(isOfficer ? (sticky.intakeChannel ?? 'desk_walkin') : 'student_post');
     setCompressionResult(null);
   }, [setCompressionResult]);
 
@@ -178,6 +275,9 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
 
   useEffect(() => {
     if (!isOpen) {
+      if (wasOpenRef.current) {
+        flushDraftSave();
+      }
       wasOpenRef.current = false;
       return;
     }
@@ -194,7 +294,7 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
     try {
       const saved = localStorage.getItem(DRAFT_STORAGE_KEY);
       if (saved) {
-        const parsed = JSON.parse(saved);
+        const parsed = JSON.parse(saved) as Partial<DraftPayload>;
         if (parsed.title || parsed.description || parsed.category || parsed.location) {
           setReportType(parsed.reportType || (userRoleRef.current === 'security' ? 'found' : 'lost'));
           setTitle(parsed.title || '');
@@ -204,10 +304,17 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
           setLocationDetails(parsed.locationDetails || '');
           setDescription(parsed.description || '');
           setDateLostOrFound(parsed.dateLostOrFound || getTodayWatIsoDate());
-          setHoldingLocation(parsed.holdingLocation || resolveDefaultHoldingLocation(parsed.reportType || 'lost', parsed.category || '', userRoleRef.current));
+          setHoldingLocation(
+            parsed.holdingLocation ||
+              resolveDefaultHoldingLocation(parsed.reportType || 'lost', parsed.category || '', userRoleRef.current)
+          );
           setVerificationQuestion(parsed.verificationQuestion || '');
           // Security rule: never persist or restore secret verification answers from localStorage.
           setVerificationAnswer('');
+          setRefCode(parsed.refCode || '');
+          setBrand(parsed.brand || '');
+          setColor(parsed.color || '');
+          setIntakeChannel(parsed.intakeChannel || 'student_post');
           setCompressionResult(null);
           setHasRestoredDraft(true);
           return;
@@ -218,21 +325,11 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
     }
     resetEmptyFields(null);
     setHasRestoredDraft(false);
-  }, [isOpen, initialPrefill, resetEmptyFields]);
+  }, [isOpen, initialPrefill, resetEmptyFields, flushDraftSave, setCompressionResult]);
 
   const saveDraftLocally = useCallback(
-    (overrides?: Partial<{
-      reportType: ItemType;
-      title: string;
-      category: ItemCategory | '';
-      location: string;
-      locationDetails: string;
-      description: string;
-      dateLostOrFound: string;
-      holdingLocation: HoldingLocation;
-      verificationQuestion: string;
-    }>) => {
-      const draftData = {
+    (overrides?: Partial<DraftPayload>, options?: { immediate?: boolean }) => {
+      const draftData: DraftPayload = {
         reportType: overrides?.reportType ?? reportType,
         title: overrides?.title ?? title,
         category: overrides?.category ?? category,
@@ -242,18 +339,50 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
         dateLostOrFound: overrides?.dateLostOrFound ?? dateLostOrFound,
         holdingLocation: overrides?.holdingLocation ?? holdingLocation,
         verificationQuestion: overrides?.verificationQuestion ?? verificationQuestion,
+        ...(overrides?.refCode ?? refCode ? { refCode: overrides?.refCode ?? refCode } : {}),
+        ...(overrides?.brand ?? brand ? { brand: overrides?.brand ?? brand } : {}),
+        ...(overrides?.color ?? color ? { color: overrides?.color ?? color } : {}),
+        ...(overrides?.intakeChannel ?? intakeChannel ? { intakeChannel: overrides?.intakeChannel ?? intakeChannel } : {}),
       };
-      try {
-        localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draftData));
-        onDraftSavedRef.current();
-      } catch (err) {
-        reportError('Save report draft failed', err);
+      pendingDraftRef.current = draftData;
+
+      if (options?.immediate) {
+        flushDraftSave();
+        return;
       }
+
+      if (draftSaveTimerRef.current !== null) {
+        window.clearTimeout(draftSaveTimerRef.current);
+      }
+      draftSaveTimerRef.current = window.setTimeout(() => {
+        draftSaveTimerRef.current = null;
+        flushDraftSave();
+      }, DRAFT_SAVE_DEBOUNCE_MS);
     },
-    [reportType, title, category, location, locationDetails, description, dateLostOrFound, holdingLocation, verificationQuestion]
+    [
+      reportType,
+      title,
+      category,
+      location,
+      locationDetails,
+      description,
+      dateLostOrFound,
+      holdingLocation,
+      verificationQuestion,
+      refCode,
+      brand,
+      color,
+      intakeChannel,
+      flushDraftSave,
+    ]
   );
 
   const clearDraft = useCallback((resetFields = false) => {
+    if (draftSaveTimerRef.current !== null) {
+      window.clearTimeout(draftSaveTimerRef.current);
+      draftSaveTimerRef.current = null;
+    }
+    pendingDraftRef.current = null;
     try {
       localStorage.removeItem(DRAFT_STORAGE_KEY);
     } catch (err) {
@@ -339,7 +468,13 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
   const locationIsOther = otherLocationChosen && !isListedLocation(location);
 
   const applyOfficerPreset = useCallback((preset: OfficerIntakePreset) => {
-    const defaultLoc = preset.holdingLocation === 'student_affairs_office' ? 'Nile House (Admin)' : 'Main Campus Gate';
+    // Use neutral verified campus locations (avoid unverified Student Affairs = Nile House claim).
+    const defaultLoc =
+      preset.holdingLocation === 'student_affairs_office'
+        ? 'Student Centre'
+        : preset.holdingLocation === 'library_desk'
+          ? 'Nile Main Library'
+          : 'Main Campus Gate';
     setReportType(preset.type);
     setCategory(preset.category);
     setTitle(preset.title);
@@ -350,6 +485,9 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
     });
     setDescription((prev) => prev.trim() || preset.descriptionHint);
     setHoldingLocation(preset.holdingLocation);
+    if (preset.defaultChannel) {
+      setIntakeChannel(preset.defaultChannel);
+    }
     if (preset.verificationQuestion) {
       setVerificationQuestion(preset.verificationQuestion);
     }
@@ -365,6 +503,8 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
     locationDetails.trim() ||
     verificationQuestion.trim() ||
     verificationAnswer.trim() ||
+    brand.trim() ||
+    color.trim() ||
     compressionResults.length > 0 ||
     category !== '' ||
     location !== '' ||
@@ -383,6 +523,10 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
     holdingLocation, setHoldingLocation,
     verificationQuestion, setVerificationQuestion,
     verificationAnswer, setVerificationAnswer,
+    refCode, setRefCode,
+    brand, setBrand,
+    color, setColor,
+    intakeChannel, setIntakeChannel,
     compressionResult, setCompressionResult,
     compressionResults, removePhotoAt,
     isCompressing,
@@ -393,6 +537,7 @@ export function useReportDraft({ isOpen, initialPrefill, userRole, onDraftSaved,
     isFoundStudentId,
     isDirty,
     saveDraftLocally,
+    flushDraftSave,
     clearDraft,
     handleImageChange,
     applyOfficerPreset,

@@ -79,6 +79,7 @@ export function useAuthSession({
   const isSimulatingRef = useRef(state.isSimulating);
   const lastConfirmedRoleRef = useRef<Record<string, UserRole>>({});
   const lastRoleCheckMsRef = useRef<number>(0);
+  const lastSyncedProfileKeyRef = useRef<string>('');
   const hasSeededDemoRef = useRef(false);
 
   const onSeedDemoDataRef = useRef(onSeedDemoData);
@@ -127,15 +128,7 @@ export function useAuthSession({
     safeRemoveStorage('nilefound_real_items_v1');
     safeRemoveStorage('nilefound_real_claims_v1');
     if (!import.meta.env.DEV) clearSessionStorageKeys();
-    const runBootCheck = async () => {
-      if (typeof auth.authStateReady === 'function') {
-        await auth.authStateReady();
-      }
-      if (!auth.currentUser?.emailVerified) return;
-      const { testConnection } = await import('../lib/firebase.ts');
-      await testConnection();
-    };
-    runBootCheck().catch((err) => reportError('Boot connection check failed', err));
+    // Skip redundant boot getDocFromServer('users/{uid}') read — onAuthStateChanged & feed listeners verify connectivity.
   }, []);
 
   useEffect(() => {
@@ -225,9 +218,16 @@ export function useAuthSession({
       const user = buildUserObject(fbUser.uid, email, fbUser.displayName, role);
       dispatch({ type: 'VERIFIED_SIGN_IN', user, roleError: nextRoleError });
       if (!isSimulatingRef.current) {
-        import('../services/firestore/profile.ts')
-          .then(({ syncUserProfile }) => syncUserProfile(user))
-          .catch((err) => reportError('syncUserProfile failed', err));
+        const profileKey = `${user.id}:${user.name}:${user.email}:${user.role}`;
+        if (lastSyncedProfileKeyRef.current !== profileKey) {
+          lastSyncedProfileKeyRef.current = profileKey;
+          import('../services/firestore/profile.ts')
+            .then(({ syncUserProfile }) => syncUserProfile(user))
+            .catch((err) => {
+              lastSyncedProfileKeyRef.current = '';
+              reportError('syncUserProfile failed', err);
+            });
+        }
       }
     };
 
@@ -374,9 +374,16 @@ export function useAuthSession({
   const completeVerifiedSignIn = useCallback((user: User) => {
     dispatch({ type: 'VERIFIED_SIGN_IN', user, roleError: null });
     if (!isSimulatingRef.current) {
-      import('../services/firestore/profile.ts')
-        .then(({ syncUserProfile }) => syncUserProfile(user))
-        .catch((err) => reportError('syncUserProfile failed', err));
+      const profileKey = `${user.id}:${user.name}:${user.email}:${user.role}`;
+      if (lastSyncedProfileKeyRef.current !== profileKey) {
+        lastSyncedProfileKeyRef.current = profileKey;
+        import('../services/firestore/profile.ts')
+          .then(({ syncUserProfile }) => syncUserProfile(user))
+          .catch((err) => {
+            lastSyncedProfileKeyRef.current = '';
+            reportError('syncUserProfile failed', err);
+          });
+      }
     }
   }, []);
   const setIsDemoMode = useCallback(

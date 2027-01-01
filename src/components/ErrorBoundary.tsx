@@ -52,6 +52,34 @@ export function installGlobalErrorHandlers(): void {
   });
 }
 
+export const UNHANDLED_REJECTION_TOAST_EVENT = 'nilefound:unhandled-rejection';
+
+function emitRejectionToast(isChunkError: boolean): void {
+  if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
+  const detail = isChunkError
+    ? {
+        title: 'Update available',
+        message: 'A screen could not load. Check your connection and reload when ready.',
+        tone: 'warning',
+        actionLabel: 'Reload',
+        actionType: 'reload',
+      }
+    : {
+        title: 'Background action failed',
+        message: 'Something went wrong in the background. Your open work was kept safe.',
+        tone: 'warning',
+      };
+  try {
+    if (typeof CustomEvent === 'function') {
+      window.dispatchEvent(new CustomEvent(UNHANDLED_REJECTION_TOAST_EVENT, { detail }));
+    } else {
+      window.dispatchEvent({ type: UNHANDLED_REJECTION_TOAST_EVENT, detail } as unknown as Event);
+    }
+  } catch {
+    // Ignore dispatch errors in restricted runtimes.
+  }
+}
+
 export class ErrorBoundary extends React.Component<{ children: React.ReactNode }, ErrorBoundaryState> {
   state: ErrorBoundaryState = { hasError: false, isChunkError: false };
 
@@ -61,10 +89,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
     const msg = reason instanceof Error ? reason.message : typeof reason === 'string' ? reason : '';
     reportError('Unhandled promise rejection', reason);
     event.preventDefault();
-    this.setState({
-      hasError: true,
-      isChunkError: isChunkLoadError(msg),
-    });
+    emitRejectionToast(isChunkLoadError(msg));
   };
 
   componentDidMount(): void {

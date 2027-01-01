@@ -70,10 +70,10 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({ isOpen, onClose }) =
       >
         <div className="bg-[#FAF6EF] dark:bg-[#141311] px-6 py-4 border-b border-[#C4BBAF] dark:border-[#3E3931] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <ShieldCheck className="w-5 h-5 text-[#0F6E6E] dark:text-[#199595]" />
-            <h3 id="privacy-modal-title" className="font-serif font-bold text-base tracking-tight text-[#1F1B16] dark:text-[#F5F1EA]">
-              Privacy & Data Practices
-            </h3>
+            <ShieldCheck className="w-5 h-5 text-[var(--color-accent-ink)]" />
+            <h2 id="privacy-modal-title" className="font-serif font-bold text-base tracking-tight text-[#1F1B16] dark:text-[#F5F1EA]">
+              Privacy &amp; Data Practices
+            </h2>
           </div>
           <button
             type="button"
@@ -91,20 +91,21 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({ isOpen, onClose }) =
           </p>
 
           <div className="border border-[#C4BBAF] dark:border-[#3E3931] rounded-[10px] p-4 bg-[#FAF6EF] dark:bg-[#141311] space-y-2">
-            <div className="flex items-center gap-2 font-semibold text-[#0F6E6E] dark:text-[#199595] text-sm">
+            <div className="flex items-center gap-2 font-semibold text-[var(--color-accent-ink)] text-sm">
               <Database className="w-4 h-4 shrink-0" />
               <span>What data is collected</span>
             </div>
             <ul className="list-disc list-inside space-y-1.5 pl-1 text-[#4A443C] dark:text-[#CEC7BB]">
-              <li><strong className="text-[#1F1B16] dark:text-[#F5F1EA]">Item descriptions:</strong> category, physical description, and campus location.</li>
+              <li><strong className="text-[#1F1B16] dark:text-[#F5F1EA]">Item descriptions:</strong> category, optional brand/color, description, and campus location.</li>
               <li><strong className="text-[#1F1B16] dark:text-[#F5F1EA]">No public contact details:</strong> phone numbers, matric numbers, and emails are blocked from public listings.</li>
               <li><strong className="text-[#1F1B16] dark:text-[#F5F1EA]">Found Student ID cards:</strong> names and matric numbers are blocked, and ID card photos are disabled in both the app and security rules.</li>
-              <li><strong className="text-[#1F1B16] dark:text-[#F5F1EA]">Verification answers:</strong> private answers are stored in protected Firestore subcollections accessible only to the finder and authorised staff.</li>
+              <li><strong className="text-[#1F1B16] dark:text-[#F5F1EA]">Verification &amp; desk records:</strong> private claim answers and officer intake records are stored in protected Firestore subcollections accessible only to authorised reviewers.</li>
+              <li><strong className="text-[#1F1B16] dark:text-[#F5F1EA]">Device-only preferences:</strong> theme mode, Low-Data mode, saved filter Watchlist presets, and unfinished report drafts stay solely in your browser storage.</li>
             </ul>
           </div>
 
           <div className="border border-[#C4BBAF] dark:border-[#3E3931] rounded-[10px] p-4 bg-[#FAF6EF] dark:bg-[#141311] space-y-1.5">
-            <div className="flex items-center gap-2 font-semibold text-[#0F6E6E] dark:text-[#199595] text-sm">
+            <div className="flex items-center gap-2 font-semibold text-[var(--color-accent-ink)] text-sm">
               <MessageSquare className="w-4 h-4 shrink-0" />
               <span>Handover chat</span>
             </div>
@@ -112,32 +113,31 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({ isOpen, onClose }) =
               Only the claimant, the finder, campus admins, and desk security (for items handed in at a campus desk) can read messages in a claim thread. Other students cannot read your chat.
             </p>
             <p className="text-[#4A443C] dark:text-[#CEC7BB]">
-              Chat threads become read-only once a claim is closed or the item is marked returned or expired, and messages are deleted when the item is removed from the Operations Desk (you can also delete your own messages).
+              Chat threads become read-only once a claim is closed or the item is marked returned or expired, and messages are cleaned up when an item is deleted from the Operations Desk.
             </p>
           </div>
 
           <div className="border border-[#C4BBAF] dark:border-[#3E3931] rounded-[10px] p-4 bg-[#FAF6EF] dark:bg-[#141311] space-y-1.5">
-            <div className="flex items-center gap-2 font-semibold text-[#0F6E6E] dark:text-[#199595] text-sm">
+            <div className="flex items-center gap-2 font-semibold text-[var(--color-accent-ink)] text-sm">
               <Clock className="w-4 h-4 shrink-0" />
               <span>Retention and {ITEM_EXPIRY_DAYS}-day expiry</span>
             </div>
             <p className="text-[#4A443C] dark:text-[#CEC7BB]">
-              Unclaimed notices older than <strong className="text-[#1F1B16] dark:text-[#F5F1EA]">{ITEM_EXPIRY_DAYS} days</strong> are automatically marked as expired in the feed. Campus administrators review and delete resolved or expired records manually from the Operations Desk.
+              Unclaimed notices older than <strong className="text-[#1F1B16] dark:text-[#F5F1EA]">{ITEM_EXPIRY_DAYS} days</strong> are marked as expired in the feed. Campus administrators review and remove resolved or expired records from the Operations Desk.
             </p>
           </div>
 
           <div className="border border-[#C4BBAF] dark:border-[#3E3931] rounded-[10px] p-4 bg-[#FAF6EF] dark:bg-[#141311] space-y-1.5">
-            <div className="flex items-center gap-2 font-semibold text-[#0F6E6E] dark:text-[#199595] text-sm">
+            <div className="flex items-center gap-2 font-semibold text-[var(--color-accent-ink)] text-sm">
               <Trash2 className="w-4 h-4 shrink-0" />
-              <span>How to delete your notice</span>
+              <span>Managing or deleting your notice</span>
             </div>
             <p className="text-[#4A443C] dark:text-[#CEC7BB]">
-              You can request immediate removal of any report or claim at any time:
+              You can edit open notices, mark items returned, withdraw pending claims, or delete eligible reports yourself inside <strong className="text-[#1F1B16] dark:text-[#F5F1EA]">My Activity</strong>.
             </p>
             <ul className="list-disc list-inside space-y-1 pl-1 text-[#4A443C] dark:text-[#CEC7BB]">
-              <li>Speak to the duty officer at the Main Campus Gate security post.</li>
-              <li>Visit the Student Affairs office in Nile House.</li>
-              <li>Email the campus office at <code className="bg-white dark:bg-[#1E1C18] px-1.5 py-0.5 rounded text-[#0F6E6E] dark:text-[#199595] font-mono border border-[#C4BBAF] dark:border-[#3E3931]">studentaffairs@nileuniversity.edu.ng</code>.</li>
+              <li>Found items held by a campus desk, or already verified/returned, are locked from self-deletion to protect handover records.</li>
+              <li>To request removal of a desk-managed notice, speak to the duty officer at Main Gate Security Post or verify the current Student Services desk contact on campus.</li>
             </ul>
           </div>
 

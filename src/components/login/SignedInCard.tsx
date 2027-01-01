@@ -14,7 +14,7 @@ export const SignedInCard: React.FC<SignedInCardProps> = ({
 }) => (
   <div className="bg-white dark:bg-[#1E1C18] text-[#1F1B16] dark:text-[#F5F1EA] rounded-[12px] p-5 border border-[#C4BBAF] dark:border-[#3E3931] flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
     <div className="flex items-center gap-3.5">
-      <div className="w-10 h-10 rounded-full bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[#0F6E6E] dark:text-[#199595] font-bold flex items-center justify-center text-sm border border-[#0F6E6E]/20">
+      <div className="w-10 h-10 rounded-full bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[var(--color-accent-ink)] font-bold flex items-center justify-center text-sm border border-[#0F6E6E]/20">
         {currentUser.name.charAt(0)}
       </div>
       <div className="flex items-center gap-2">
@@ -22,7 +22,7 @@ export const SignedInCard: React.FC<SignedInCardProps> = ({
         <span
           className={`text-xs font-sans font-medium px-2 py-0.5 rounded-[10px] border capitalize ${
             currentUser.role === 'admin'
-              ? 'bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[#0F6E6E] dark:text-[#199595] border-[#0F6E6E]/30'
+              ? 'bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[var(--color-accent-ink)] border-[#0F6E6E]/30'
               : currentUser.role === 'security'
               ? 'bg-[#EDF7F1] dark:bg-[#0E2417] text-[#1B5633] dark:text-[#75CE9A] border-[#2F7D4F]/30'
               : currentUser.role === 'staff'

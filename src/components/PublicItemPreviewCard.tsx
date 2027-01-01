@@ -7,31 +7,15 @@
 
 import React, { useEffect, useState } from 'react';
 import { MapPin, Clock, Lock, ArrowRight, ArrowLeft } from 'lucide-react';
-import { CATEGORIES } from '../config/catalog.ts';
 import { formatRelativeTime } from '../utils/dateFormatter.ts';
+import { formatCategoryLabel, formatHoldingLocationLabel, formatItemStatusLabel } from '../utils/labels.ts';
 import type { PublicItemPreview } from '../services/firestore/items.ts';
-
-const CATEGORY_LABEL_MAP = new Map<string, string>(CATEGORIES.map((c) => [c.id, c.label]));
-const HOLDING_LABELS: Record<PublicItemPreview['holdingLocation'], string> = {
-  finder_holding: 'With Finder on campus',
-  security_main_gate: 'Main Gate Security Post',
-  student_affairs_office: 'Student Affairs Office',
-  faculty_officer: 'Faculty Officer Desk',
-  library_desk: 'Nile Main Library Desk',
-};
-
-const PREVIEW_STATUS_LABEL: Record<PublicItemPreview['status'], string> = {
-  open: 'Open',
-  claim_requested: 'Claim Pending',
-  verified: 'Verified',
-  returned: 'Returned',
-  expired: 'Expired',
-};
+import { CategoryIcon } from './CategoryIcon.tsx';
 
 const PREVIEW_STATUS_BADGE: Record<PublicItemPreview['status'], string> = {
   open: 'bg-[#EDF7F1] dark:bg-[#0E2417] text-[#1B5633] dark:text-[#75CE9A] border-[#2F7D4F]/30',
   claim_requested: 'bg-[#FEF7E9] dark:bg-[#2B210A] text-[#7A5000] dark:text-[#F9CF7C] border-[#E8A317]/35',
-  verified: 'bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[#0F6E6E] dark:text-[#199595] border-[#0F6E6E]/30',
+  verified: 'bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[var(--color-accent-ink)] border-[#0F6E6E]/30',
   returned: 'bg-[#F5EFE4] dark:bg-[#28241F] text-[#4A443C] dark:text-[#CEC7BB] border-[#857C70]/40',
   expired: 'bg-[#FDF2F2] dark:bg-[#2B0E0E] text-[#9B1C1C] dark:text-[#F87171] border-[#F87171]/35',
 };
@@ -74,7 +58,7 @@ export const PublicItemPreviewCard: React.FC<PublicItemPreviewCardProps> = ({
   return (
     <section
       aria-label="Shared campus item preview"
-      className="max-w-xl mx-auto my-8 p-6 rounded-[16px] border border-[#C4BBAF] dark:border-[#3E3931] bg-white dark:bg-[#1E1C18] shadow-sm space-y-5"
+      className="max-w-xl mx-auto my-8 p-6 rounded-[16px] border border-[#C4BBAF] dark:border-[#3E3931] bg-white dark:bg-[#1E1C18] shadow-[var(--shadow-card)] space-y-5"
     >
       {loading ? (
         <div role="status" aria-live="polite" className="space-y-4">
@@ -97,21 +81,22 @@ export const PublicItemPreviewCard: React.FC<PublicItemPreviewCardProps> = ({
                 {preview.type === 'lost' ? 'Lost Item' : 'Found Item'}
               </span>
               <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${PREVIEW_STATUS_BADGE[preview.status]}`}>
-                {PREVIEW_STATUS_LABEL[preview.status]}
+                {formatItemStatusLabel(preview.status)}
               </span>
             </div>
-            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full border border-[#C4BBAF] dark:border-[#3E3931] bg-[#FAF6EF] dark:bg-[#28241F] text-[#4A443C] dark:text-[#CEC7BB]">
-              {CATEGORY_LABEL_MAP.get(preview.category) || 'Campus Item'}
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 rounded-full border border-[#C4BBAF] dark:border-[#3E3931] bg-[#FAF6EF] dark:bg-[#28241F] text-[#4A443C] dark:text-[#CEC7BB]">
+              <CategoryIcon category={preview.category} className="w-3.5 h-3.5" />
+              <span>{formatCategoryLabel(preview.category)}</span>
             </span>
           </div>
 
           <div className="space-y-2">
-            <h2 className="font-serif font-bold text-2xl text-[#1F1B16] dark:text-[#F5F1EA]">
+            <h1 className="font-serif font-bold text-2xl text-[#1F1B16] dark:text-[#F5F1EA]">
               {preview.title}
-            </h2>
+            </h1>
             <div className="flex flex-wrap items-center gap-4 text-sm text-[#5C554C] dark:text-[#A8A095]">
               <span className="inline-flex items-center gap-1.5">
-                <MapPin className="w-4 h-4 text-[#0F6E6E] dark:text-[#199595]" />
+                <MapPin className="w-4 h-4 text-[var(--color-accent-ink)]" />
                 {preview.location}
               </span>
               <span className="inline-flex items-center gap-1.5">
@@ -121,7 +106,7 @@ export const PublicItemPreviewCard: React.FC<PublicItemPreviewCardProps> = ({
             </div>
             {preview.type === 'found' && (
               <p className="text-xs text-[#5C554C] dark:text-[#A8A095]">
-                Custody: {HOLDING_LABELS[preview.holdingLocation] || 'On campus'}
+                Custody: {formatHoldingLocationLabel(preview.holdingLocation)}
               </p>
             )}
           </div>
@@ -138,7 +123,7 @@ export const PublicItemPreviewCard: React.FC<PublicItemPreviewCardProps> = ({
           )}
 
           <div className="p-3.5 rounded-[12px] bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931] flex items-start gap-2.5 text-xs text-[#4A443C] dark:text-[#CEC7BB]">
-            <Lock className="w-4 h-4 text-[#0F6E6E] dark:text-[#199595] shrink-0 mt-0.5" />
+            <Lock className="w-4 h-4 text-[var(--color-accent-ink)] shrink-0 mt-0.5" />
             <span>
               To protect campus privacy, photos, full descriptions, and claim verification are only visible after signing in with a verified <strong>@nileuniversity.edu.ng</strong> account.
             </span>
@@ -146,10 +131,10 @@ export const PublicItemPreviewCard: React.FC<PublicItemPreviewCardProps> = ({
         </>
       ) : (
         <div className="space-y-3 text-center py-2">
-          <div className="w-11 h-11 rounded-full bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[#0F6E6E] dark:text-[#199595] flex items-center justify-center mx-auto">
+          <div className="w-11 h-11 rounded-full bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[var(--color-accent-ink)] flex items-center justify-center mx-auto">
             <Lock className="w-5 h-5" />
           </div>
-          <h2 className="font-serif font-bold text-xl">Shared NileFound Notice</h2>
+          <h1 className="font-serif font-bold text-xl">Shared NileFound Notice</h1>
           <p className="text-sm text-[#4A443C] dark:text-[#CEC7BB]">
             Sign in with your verified <strong>@nileuniversity.edu.ng</strong> email address to view this campus notice and submit a claim.
           </p>

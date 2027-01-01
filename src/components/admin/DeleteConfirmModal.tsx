@@ -1,68 +1,93 @@
-import React, { useRef } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useEffect, useRef } from 'react';
 import { CampusItem } from '../../types/index.ts';
-import { shouldCloseBackdropClick } from '../../utils/modalFocus.ts';
-import { ADMIN_CARD } from './adminStyles.ts';
+import { ADMIN_BTN_SECONDARY, ADMIN_CARD, isPointerOutsideDialog } from './adminStyles.ts';
 
 interface DeleteConfirmModalProps {
   pendingDelete: CampusItem | null;
-  dialogRef: React.RefObject<HTMLDivElement | null>;
+  dialogRef?: React.RefObject<HTMLDivElement | null>;
   onCancel: () => void;
   onConfirmDelete: (item: CampusItem) => void;
 }
 
 export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
   pendingDelete,
-  dialogRef,
   onCancel,
   onConfirmDelete,
 }) => {
-  const pointerDownOnBackdropRef = useRef(false);
+  const nativeDialogRef = useRef<HTMLDialogElement>(null);
+  const cancelBtnRef = useRef<HTMLButtonElement>(null);
+  const pointerOutsideRef = useRef(false);
+
+  useEffect(() => {
+    const dialog = nativeDialogRef.current;
+    if (!dialog) return;
+    if (pendingDelete) {
+      if (!dialog.open) {
+        try {
+          dialog.showModal();
+        } catch {
+          // Strict dev double-effect guard
+        }
+      }
+      const focusTimer = window.setTimeout(() => cancelBtnRef.current?.focus(), 10);
+      return () => window.clearTimeout(focusTimer);
+    }
+    if (dialog.open) dialog.close();
+    return undefined;
+  }, [pendingDelete]);
+
   if (!pendingDelete) return null;
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-3 modal-backdrop-enter"
+  return (
+    <dialog
+      ref={nativeDialogRef}
+      role="alertdialog"
+      {...({ closedby: 'any' } as Record<string, string>)}
+      aria-labelledby="delete-title"
+      aria-describedby="delete-desc"
+      onCancel={(e) => {
+        e.preventDefault();
+        onCancel();
+      }}
       onPointerDown={(e) => {
-        pointerDownOnBackdropRef.current = e.target === e.currentTarget;
+        const dialog = nativeDialogRef.current;
+        pointerOutsideRef.current = dialog ? isPointerOutsideDialog(e, dialog) : false;
       }}
-      onClick={(e) => {
-        const shouldClose = shouldCloseBackdropClick(e, pointerDownOnBackdropRef.current);
-        pointerDownOnBackdropRef.current = false;
-        if (shouldClose) onCancel();
+      onPointerUp={(e) => {
+        const dialog = nativeDialogRef.current;
+        if (dialog && pointerOutsideRef.current && isPointerOutsideDialog(e, dialog)) {
+          onCancel();
+        }
+        pointerOutsideRef.current = false;
       }}
+      className="m-auto w-[calc(100%-1.5rem)] max-w-[460px] bg-transparent p-0 backdrop:bg-black/55"
     >
-      <div
-        ref={dialogRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="delete-title"
-        onClick={(e) => e.stopPropagation()}
-        className={`w-full max-w-[480px] p-5 shadow-xl outline-none modal-panel-enter ${ADMIN_CARD}`}
-      >
-        <h2 id="delete-title" className="text-base font-bold">Delete this item?</h2>
-        <p className="mt-2 text-sm text-[#4A443C] dark:text-[#CEC7BB]">
-          This permanently removes &ldquo;{pendingDelete.title}&rdquo; and its claims.
+      <div className={`p-5 sm:p-6 shadow-xl ${ADMIN_CARD}`}>
+        <h1 id="delete-title" className="font-serif text-base font-bold">
+          Delete this item?
+        </h1>
+        <p id="delete-desc" className="mt-2 text-sm text-[#4A443C] dark:text-[#CEC7BB] leading-relaxed">
+          This permanently removes &ldquo;{pendingDelete.title}&rdquo; along with its claims, messages, and private records. This cannot be undone.
         </p>
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="mt-5 flex justify-end gap-2.5">
           <button
+            ref={cancelBtnRef}
             type="button"
+            autoFocus
             onClick={onCancel}
-            className="min-h-[44px] rounded-[10px] border border-[#857C70] dark:border-[#787065] px-4 text-sm cursor-pointer"
+            className={ADMIN_BTN_SECONDARY}
           >
             Cancel
           </button>
           <button
             type="button"
             onClick={() => onConfirmDelete(pendingDelete)}
-            className="min-h-[44px] rounded-[10px] bg-[#9B1C1C] px-4 text-sm font-medium text-white cursor-pointer"
+            className="min-h-[44px] rounded-[10px] bg-[#9B1C1C] hover:bg-[#7F1D1D] px-4 text-sm font-semibold text-white cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9B1C1C]"
           >
-            Delete
+            Delete Permanently
           </button>
         </div>
       </div>
-    </div>,
-    document.body
+    </dialog>
   );
 };

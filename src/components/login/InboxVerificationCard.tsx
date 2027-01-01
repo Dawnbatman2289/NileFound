@@ -41,7 +41,7 @@ export const InboxVerificationCard: React.FC<InboxVerificationCardProps> = ({
     >
       {isCheckingVerification ? 'Checking verification...' : 'I have verified'}
     </button>
-    <button type="button" onClick={onSignOut} className="text-sm text-[#0F6E6E] dark:text-[#199595] underline cursor-pointer min-h-[44px] px-2">
+    <button type="button" onClick={onSignOut} className="text-sm text-[var(--color-accent-ink)] underline cursor-pointer min-h-[44px] px-2">
       Wrong email? Use a different one
     </button>
   </div>

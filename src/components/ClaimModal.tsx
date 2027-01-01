@@ -8,9 +8,10 @@
  */
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { ShieldCheck, Lock, AlertCircle, MessageCircle, X, CheckCircle2 } from 'lucide-react';
+import { ShieldCheck, Lock, AlertCircle, MessageCircle, X, CheckCircle2, UserCheck } from 'lucide-react';
 import { CampusItem, ClaimRecord, User } from '../types/index.ts';
 import { validateNileEmail } from '../utils/authValidation.ts';
+import { formatHoldingLocationHint, formatHoldingLocationLabel } from '../utils/labels.ts';
 import { shouldCloseBackdropClick, trapFocusOnTab } from '../utils/modalFocus.ts';
 
 interface ClaimModalProps {
@@ -44,6 +45,7 @@ export const ClaimModal: React.FC<ClaimModalProps> = ({
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const pointerDownOnBackdropRef = useRef(false);
+  const submittingRef = useRef(false);
   const onCloseRef = useRef(onClose);
   const isDirtyRef = useRef(false);
 
@@ -71,6 +73,7 @@ export const ClaimModal: React.FC<ClaimModalProps> = ({
     setErrorMsg('');
     setShowDiscardConfirm(false);
     setVerificationAnswer('');
+    submittingRef.current = false;
     previousFocusRef.current = document.activeElement as HTMLElement | null;
     const timer = window.setTimeout(() => dialogRef.current?.focus(), 0);
     const onKeyDown = (e: KeyboardEvent) => {
@@ -90,12 +93,13 @@ export const ClaimModal: React.FC<ClaimModalProps> = ({
 
   useEffect(() => {
     if (!itemId) return;
-    if (currentUser?.name) setClaimantName((prev) => prev || currentUser.name);
-    if (currentUser?.email) setClaimantEmail((prev) => prev || currentUser.email);
+    if (currentUser?.name) setClaimantName(currentUser.name);
+    if (currentUser?.email) setClaimantEmail(currentUser.email);
   }, [itemId, currentUser?.name, currentUser?.email]);
 
   if (!item) return null;
 
+  const hasVerifiedIdentity = Boolean(currentUser?.name && currentUser?.email);
   const isRetryEligible = Boolean(
     existingClaim &&
       existingClaim.status === 'rejected' &&
@@ -106,10 +110,10 @@ export const ClaimModal: React.FC<ClaimModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSubmitting || isBlockedExisting) return;
+    if (submittingRef.current || isSubmitting || isBlockedExisting) return;
 
-    const sanitizedName = claimantName.trim().slice(0, 100);
-    const sanitizedEmail = claimantEmail.trim().toLowerCase().slice(0, 100);
+    const sanitizedName = (currentUser?.name || claimantName).trim().slice(0, 100);
+    const sanitizedEmail = (currentUser?.email || claimantEmail).trim().toLowerCase().slice(0, 100);
     const sanitizedAnswer = verificationAnswer.trim().slice(0, 500);
 
     if (!sanitizedName || !sanitizedEmail) {
@@ -125,6 +129,7 @@ export const ClaimModal: React.FC<ClaimModalProps> = ({
       return;
     }
 
+    submittingRef.current = true;
     setIsSubmitting(true);
     setErrorMsg('');
 
@@ -136,6 +141,7 @@ export const ClaimModal: React.FC<ClaimModalProps> = ({
       id: `claim-${Date.now()}`,
       itemId: item.id,
       itemTitle: displayTitle,
+      holdingLocation: item.holdingLocation,
       claimantName: sanitizedName,
       claimantEmail: sanitizedEmail,
       submittedAnswer: sanitizedAnswer,
@@ -153,6 +159,7 @@ export const ClaimModal: React.FC<ClaimModalProps> = ({
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not save your claim to the database. Please try again.');
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -180,10 +187,10 @@ export const ClaimModal: React.FC<ClaimModalProps> = ({
       >
         <div className="bg-[#FAF6EF] dark:bg-[#141311] px-6 py-4 border-b border-[#C4BBAF] dark:border-[#3E3931] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <ShieldCheck className="w-5 h-5 text-[#0F6E6E] dark:text-[#199595]" />
-            <h3 id="claim-modal-title" className="font-serif font-bold text-base tracking-tight text-[#1F1B16] dark:text-[#F5F1EA]">
+            <ShieldCheck className="w-5 h-5 text-[var(--color-accent-ink)]" />
+            <h2 id="claim-modal-title" className="font-serif font-bold text-base tracking-tight text-[#1F1B16] dark:text-[#F5F1EA]">
               Claim Ownership Verification
-            </h3>
+            </h2>
           </div>
           <button
             type="button"
@@ -208,7 +215,7 @@ export const ClaimModal: React.FC<ClaimModalProps> = ({
               <button
                 type="button"
                 onClick={() => setShowDiscardConfirm(false)}
-                className="min-h-[40px] px-3 py-1.5 rounded-[8px] border border-[#857C70] dark:border-[#787065] bg-white dark:bg-[#1E1C18] text-xs font-medium cursor-pointer"
+                className="min-h-[44px] px-3 py-1.5 rounded-[8px] border border-[#857C70] dark:border-[#787065] bg-white dark:bg-[#1E1C18] text-xs font-medium cursor-pointer"
               >
                 Keep Editing
               </button>
@@ -218,7 +225,7 @@ export const ClaimModal: React.FC<ClaimModalProps> = ({
                   setShowDiscardConfirm(false);
                   onCloseRef.current();
                 }}
-                className="min-h-[40px] px-3 py-1.5 rounded-[8px] bg-[#9B1C1C] text-white text-xs font-semibold cursor-pointer"
+                className="min-h-[44px] px-3 py-1.5 rounded-[8px] bg-[#9B1C1C] text-white text-xs font-semibold cursor-pointer"
               >
                 Discard
               </button>
@@ -226,80 +233,105 @@ export const ClaimModal: React.FC<ClaimModalProps> = ({
           </div>
         )}
 
-        <div className="p-5 sm:p-6 max-w-md mx-auto min-h-0 flex-1 overflow-y-auto">
+        <div className="p-5 sm:p-6 w-full max-w-md mx-auto min-h-0 flex-1 overflow-y-auto">
           {!isSubmitted ? (
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931] rounded-[10px] p-3.5 text-sm text-[#4A443C] dark:text-[#CEC7BB]">
-                <p className="font-medium text-[#0F6E6E] dark:text-[#199595]">Item being claimed:</p>
-                <p className="font-serif font-bold text-base text-[#1F1B16] dark:text-[#F5F1EA] mt-1">
+              <div className="bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931] rounded-[10px] p-3.5 text-sm text-[#4A443C] dark:text-[#CEC7BB] space-y-0.5">
+                <p className="text-xs font-semibold text-[var(--color-accent-ink)]">Item being claimed</p>
+                <p className="font-serif font-bold text-base text-[#1F1B16] dark:text-[#F5F1EA]">
                   {item.type === 'found' && item.category === 'student_id' ? 'A student ID card was found' : item.title}
                 </p>
-                <p className="text-[#5C554C] dark:text-[#A8A095] text-sm mt-0.5">Found at: {item.location}</p>
+                <p className="text-[#5C554C] dark:text-[#A8A095] text-xs">
+                  Found at: {item.location} · Held at: {formatHoldingLocationLabel(item.holdingLocation)}
+                </p>
               </div>
 
               {item.verificationQuestion && (
-                <div className="bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931] rounded-[10px] p-4 space-y-2.5">
-                  <div className="flex items-center gap-2 text-[#0F6E6E] dark:text-[#199595] font-semibold text-sm">
+                <div className="bg-[#E7F3F3]/60 dark:bg-[#0D2D2D]/70 border border-[#0F6E6E]/35 rounded-[10px] p-4 space-y-2.5">
+                  <div className="flex items-center gap-2 text-[var(--color-accent-ink)] font-semibold text-sm">
                     <Lock className="w-4 h-4 shrink-0" />
-                    <span>Finder's Verification Challenge</span>
+                    <span>Ownership Verification Challenge</span>
                   </div>
-                  <p className="text-sm text-[#1F1B16] dark:text-[#F5F1EA] font-medium leading-relaxed">
-                    "{item.verificationQuestion}"
+                  <p className="text-sm text-[#1F1B16] dark:text-[#F5F1EA] font-semibold leading-relaxed">
+                    &ldquo;{item.verificationQuestion}&rdquo;
                   </p>
                   <div>
-                    <label htmlFor="claim-verification-answer" className="block text-sm font-medium text-[#4A443C] dark:text-[#CEC7BB] mb-1">
-                      Your Precise Answer (Only visible to the finder and campus security)
-                    </label>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <label htmlFor="claim-verification-answer" className="block text-xs font-medium text-[#4A443C] dark:text-[#CEC7BB]">
+                        Your answer (private — only finder &amp; desk staff see this)
+                      </label>
+                      <span className="text-xs text-[#5C554C] dark:text-[#A8A095] tabular-nums">
+                        {verificationAnswer.length}/500
+                      </span>
+                    </div>
                     <input
                       id="claim-verification-answer"
                       type="text"
+                      maxLength={500}
                       value={verificationAnswer}
-                      onChange={(e) => setVerificationAnswer(e.target.value)}
+                      onChange={(e) => setVerificationAnswer(e.target.value.slice(0, 500))}
+                      aria-describedby="claim-answer-hint"
                       placeholder="e.g. Pink sticker on back, serial ends with 402..."
                       className={INPUT_CLASS}
                       required
                     />
                   </div>
-                  <p className="text-sm text-[#5C554C] dark:text-[#A8A095]">
-                    Only the genuine owner knows this specific detail.
+                  <p id="claim-answer-hint" className="text-xs text-[#5C554C] dark:text-[#A8A095]">
+                    Share a specific detail only the real owner knows.
                   </p>
                 </div>
               )}
 
-              <div className="space-y-3 pt-1">
-                <div>
-                  <label htmlFor="claimant-full-name" className="block text-sm font-medium text-[#4A443C] dark:text-[#CEC7BB] mb-1.5">
-                    Your Full Name
-                  </label>
-                  <input
-                    id="claimant-full-name"
-                    type="text"
-                    value={claimantName}
-                    onChange={(e) => setClaimantName(e.target.value)}
-                    placeholder="e.g. Ibrahim Abubakar"
-                    className={INPUT_CLASS}
-                    required
-                  />
+              {hasVerifiedIdentity && currentUser ? (
+                <div className="bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931] rounded-[10px] px-3.5 py-2.5 flex items-center gap-2.5 text-xs">
+                  <UserCheck className="w-4 h-4 text-[var(--color-accent-ink)] shrink-0" />
+                  <div className="min-w-0">
+                    <p className="font-semibold text-[#1F1B16] dark:text-[#F5F1EA] truncate">
+                      Claiming as {currentUser.name}
+                    </p>
+                    <p className="text-[#5C554C] dark:text-[#A8A095] truncate">
+                      {currentUser.email} · Verified Nile account
+                    </p>
+                  </div>
                 </div>
+              ) : (
+                <div className="space-y-3 pt-1">
+                  <div>
+                    <label htmlFor="claimant-full-name" className="block text-sm font-medium text-[#4A443C] dark:text-[#CEC7BB] mb-1.5">
+                      Your Full Name
+                    </label>
+                    <input
+                      id="claimant-full-name"
+                      type="text"
+                      maxLength={100}
+                      value={claimantName}
+                      onChange={(e) => setClaimantName(e.target.value)}
+                      placeholder="e.g. Ibrahim Abubakar"
+                      className={INPUT_CLASS}
+                      required
+                    />
+                  </div>
 
-                <div>
-                  <label htmlFor="claimant-email" className="block text-sm font-medium text-[#4A443C] dark:text-[#CEC7BB] mb-1.5">
-                    Student Email (@nileuniversity.edu.ng)
-                  </label>
-                  <input
-                    id="claimant-email"
-                    type="email"
-                    value={claimantEmail}
-                    onChange={(e) => setClaimantEmail(e.target.value)}
-                    placeholder="student.name@nileuniversity.edu.ng"
-                    className={INPUT_CLASS}
-                    required
-                  />
-                  <p className="text-sm text-[#5C554C] dark:text-[#A8A095] mt-1">
-                    Contact details are never displayed on the public feed.
-                  </p>
+                  <div>
+                    <label htmlFor="claimant-email" className="block text-sm font-medium text-[#4A443C] dark:text-[#CEC7BB] mb-1.5">
+                      Student Email (@nileuniversity.edu.ng)
+                    </label>
+                    <input
+                      id="claimant-email"
+                      type="email"
+                      maxLength={100}
+                      value={claimantEmail}
+                      onChange={(e) => setClaimantEmail(e.target.value)}
+                      placeholder="student.name@nileuniversity.edu.ng"
+                      className={INPUT_CLASS}
+                      required
+                    />
+                    <p className="text-xs text-[#5C554C] dark:text-[#A8A095] mt-1">
+                      Contact details are never displayed on the public feed.
+                    </p>
+                  </div>
                 </div>
-              </div>
+              )}
 
               {existingClaim && (
                 <div role="status" className="text-sm text-[#7A5000] dark:text-[#F9CF7C] bg-[#FEF7E9] dark:bg-[#2B210A] p-3 rounded-[10px] border border-[#E8A317]/40">
@@ -347,21 +379,21 @@ export const ClaimModal: React.FC<ClaimModalProps> = ({
                 <CheckCircle2 className="w-8 h-8" />
               </div>
               <div className="space-y-1">
-                <h4 className="font-serif font-bold text-[#1F1B16] dark:text-[#F5F1EA] text-lg tracking-tight">
+                <h3 className="font-serif font-bold text-[#1F1B16] dark:text-[#F5F1EA] text-lg tracking-tight">
                   Claim Logged
-                </h4>
+                </h3>
                 <p className="text-sm text-[#4A443C] dark:text-[#CEC7BB] leading-relaxed">
-                  Your verification answer was sent to the finder and campus security ({item.holdingLocation.replace(/_/g, ' ')}).
+                  Your verification answer was sent to the reviewer ({formatHoldingLocationLabel(item.holdingLocation)}).
                 </p>
               </div>
 
               <div className="bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931] rounded-[10px] p-4 text-sm text-[#4A443C] dark:text-[#CEC7BB] space-y-2 text-left">
-                <div className="flex items-center gap-2 font-medium text-[#0F6E6E] dark:text-[#199595]">
+                <div className="flex items-center gap-2 font-medium text-[var(--color-accent-ink)]">
                   <MessageCircle className="w-4 h-4 shrink-0" />
                   <span>Next Step: Handover Verification</span>
                 </div>
-                <p className="text-sm text-[#5C554C] dark:text-[#A8A095] leading-relaxed">
-                  Once your answer is approved by the finder or campus security, you will receive an alert and unlock handover contact details.
+                <p className="text-xs text-[#5C554C] dark:text-[#A8A095] leading-relaxed">
+                  Once approved, check My Activity for your handover chat and pickup ticket. {formatHoldingLocationHint(item.holdingLocation)}
                 </p>
               </div>
 
@@ -370,7 +402,7 @@ export const ClaimModal: React.FC<ClaimModalProps> = ({
                 onClick={onClose}
                 className="w-full py-2.5 bg-[#0F6E6E] hover:bg-[#0C5656] text-white rounded-[10px] text-sm font-semibold min-h-[44px] cursor-pointer btn-campus shadow-xs"
               >
-                Close & Return to Feed
+                Close &amp; Return to Feed
               </button>
             </div>
           )}

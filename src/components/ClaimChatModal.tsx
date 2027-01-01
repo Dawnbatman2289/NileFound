@@ -262,16 +262,16 @@ export const ClaimChatModal: React.FC<ClaimChatModalProps> = ({
         <div className="bg-[#FAF6EF] dark:bg-[#141311] px-5 py-4 border-b border-[#C4BBAF] dark:border-[#3E3931] flex items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <MessageSquare className="w-4 h-4 text-[#0F6E6E] dark:text-[#199595] shrink-0" />
-              <h3 id="claim-chat-title" className="font-serif font-bold text-base truncate">
+              <MessageSquare className="w-4 h-4 text-[var(--color-accent-ink)] shrink-0" />
+              <h2 id="claim-chat-title" className="font-serif font-bold text-base truncate">
                 Handover Chat
-              </h3>
-              <span className="text-xs font-medium px-2 py-0.5 rounded-[10px] bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[#0F6E6E] dark:text-[#199595] border border-[#0F6E6E]/25 capitalize">
+              </h2>
+              <span className="text-xs font-medium px-2 py-0.5 rounded-[10px] bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[var(--color-accent-ink)] border border-[#0F6E6E]/25 capitalize">
                 {claim.status}
               </span>
             </div>
             <p className="text-xs text-[#5C554C] dark:text-[#A8A095] truncate mt-0.5">
-              {item?.category === 'student_id' && item.type === 'found' ? 'Found Student ID Card' : claim.itemTitle} • Posting as {senderRole}
+              {item?.category === 'student_id' && item.type === 'found' ? 'A student ID card was found' : claim.itemTitle} • Posting as {senderRole}
             </p>
           </div>
           <button
@@ -285,13 +285,15 @@ export const ClaimChatModal: React.FC<ClaimChatModalProps> = ({
         </div>
 
         <div className="px-4 py-2.5 bg-[#FAF6EF]/60 dark:bg-[#141311]/60 border-b border-[#C4BBAF] dark:border-[#3E3931] text-xs text-[#4A443C] dark:text-[#CEC7BB] flex items-center gap-2">
-          <Lock className="w-3.5 h-3.5 text-[#0F6E6E] dark:text-[#199595] shrink-0" />
+          <Lock className="w-3.5 h-3.5 text-[var(--color-accent-ink)] shrink-0" />
           <span>Visible only to the claimant, finder, and authorised campus desk staff.</span>
         </div>
 
         <div
-          className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3 bg-[#FAF6EF]/35 dark:bg-[#141311]/35"
+          role="log"
           aria-live="polite"
+          aria-label="Handover messages"
+          className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3 bg-[#FAF6EF]/35 dark:bg-[#141311]/35"
         >
           {hasMoreMessages && !isDemoMode && (
             <div className="flex justify-center pb-1">
@@ -317,7 +319,7 @@ export const ClaimChatModal: React.FC<ClaimChatModalProps> = ({
                 No messages yet
               </p>
               <p className="text-xs text-[#5C554C] dark:text-[#A8A095] max-w-xs mx-auto leading-relaxed">
-                Use a quick prompt below or type a note to agree on a safe campus desk and time for handover.
+                Use a quick prompt below or type a note to agree on a safe campus desk and time. Confirm current desk hours before visiting.
               </p>
             </div>
           ) : (
@@ -326,6 +328,7 @@ export const ClaimChatModal: React.FC<ClaimChatModalProps> = ({
               const timeLabel = new Date(msg.createdAt).toLocaleTimeString('en-GB', {
                 hour: '2-digit',
                 minute: '2-digit',
+                timeZone: 'Africa/Lagos',
               });
               return (
                 <div
@@ -339,7 +342,7 @@ export const ClaimChatModal: React.FC<ClaimChatModalProps> = ({
                         : 'bg-white dark:bg-[#1E1C18] text-[#1F1B16] dark:text-[#F5F1EA] border-[#C4BBAF] dark:border-[#3E3931]'
                     }`}
                   >
-                    <div className={`text-xs font-semibold mb-0.5 ${isMine ? 'text-white/90' : 'text-[#0F6E6E] dark:text-[#199595]'}`}>
+                    <div className={`text-xs font-semibold mb-0.5 ${isMine ? 'text-white/90' : 'text-[var(--color-accent-ink)]'}`}>
                       {isMine ? 'You' : msg.senderRole} • {timeLabel}
                     </div>
                     <p className="whitespace-pre-wrap break-words">{msg.text}</p>
@@ -360,7 +363,7 @@ export const ClaimChatModal: React.FC<ClaimChatModalProps> = ({
 
         {piiWarning && (
           <div role="status" className="mx-4 mb-2 bg-[#FEF7E9] dark:bg-[#2B210A] border border-[#E8A317]/40 text-[#7A5000] dark:text-[#F9CF7C] px-3 py-2 rounded-[10px] text-xs">
-            Reminder: {piiWarning} Meet at Main Gate Security or Student Affairs.
+            Reminder: {piiWarning} Meet at Main Gate Security or Student Affairs — confirm current desk hours first.
           </div>
         )}
 
@@ -372,7 +375,7 @@ export const ClaimChatModal: React.FC<ClaimChatModalProps> = ({
                   key={prompt}
                   type="button"
                   onClick={() => setDraftText(prompt)}
-                  className="shrink-0 text-xs font-medium px-2.5 py-1.5 min-h-[36px] rounded-[10px] border border-[#C4BBAF] dark:border-[#3E3931] bg-[#FAF6EF] dark:bg-[#141311] text-[#4A443C] dark:text-[#CEC7BB] hover:border-[#0F6E6E] hover:text-[#0F6E6E] dark:hover:text-[#199595] transition-colors cursor-pointer"
+                  className="shrink-0 text-xs font-medium px-3 py-2 min-h-[44px] rounded-[10px] border border-[#C4BBAF] dark:border-[#3E3931] bg-[#FAF6EF] dark:bg-[#141311] text-[#4A443C] dark:text-[#CEC7BB] hover:border-[#0F6E6E] hover:text-[var(--color-accent-ink)] transition-colors cursor-pointer"
                 >
                   {prompt}
                 </button>
@@ -393,6 +396,7 @@ export const ClaimChatModal: React.FC<ClaimChatModalProps> = ({
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && !e.shiftKey) {
                       e.preventDefault();
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                       handleSend();
                     }
                   }}

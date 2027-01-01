@@ -7,7 +7,7 @@
       "properties": {
         "title": { "type": "string", "minLength": 2, "maxLength": 100 },
         "type": { "type": "string", "enum": ["lost", "found"] },
-        "category": { "type": "string", "enum": ["student_id", "phone_tech", "power_bank", "calculator", "flash_drive", "keys", "bag_backpack", "lab_coat_clothing", "books_notes", "other"] },
+        "category": { "type": "string", "enum": ["student_id", "phone_tech", "power_bank", "calculator", "flash_drive", "keys", "bag_backpack", "lab_coat_clothing", "books_notes", "wallet_cards", "water_bottle", "glasses_watch", "earbuds_audio", "umbrella", "other"] },
         "description": { "type": "string", "maxLength": 1000 },
         "location": { "type": "string", "minLength": 2, "maxLength": 100 },
         "locationDetails": { "type": "string", "maxLength": 160 },
@@ -15,6 +15,10 @@
         "status": { "type": "string", "enum": ["open", "claim_requested", "verified", "returned", "expired"] },
         "holdingLocation": { "type": "string", "enum": ["finder_holding", "security_main_gate", "student_affairs_office", "faculty_officer", "library_desk"] },
         "custodyStatus": { "type": "string", "enum": ["awaiting_dropoff", "confirmed"] },
+        "refCode": { "type": "string", "maxLength": 24, "pattern": "^[A-Za-z0-9-]+$", "description": "Optional non-PII intake reference code (e.g., NF-2026-0042)." },
+        "intakeChannel": { "type": "string", "enum": ["student_post", "desk_walkin", "phone", "whatsapp", "email", "patrol"] },
+        "brand": { "type": "string", "maxLength": 40 },
+        "color": { "type": "string", "maxLength": 32 },
         "authorId": { "type": "string", "maxLength": 128 },
         "verificationQuestion": { "type": "string", "maxLength": 300 },
         "thumbUrl": { "type": "string", "maxLength": 4200 },
@@ -35,7 +39,7 @@
       "properties": {
         "itemId": { "type": "string", "maxLength": 128 },
         "type": { "type": "string", "enum": ["lost", "found"] },
-        "category": { "type": "string", "enum": ["student_id", "phone_tech", "power_bank", "calculator", "flash_drive", "keys", "bag_backpack", "lab_coat_clothing", "books_notes", "other"] },
+        "category": { "type": "string", "enum": ["student_id", "phone_tech", "power_bank", "calculator", "flash_drive", "keys", "bag_backpack", "lab_coat_clothing", "books_notes", "wallet_cards", "water_bottle", "glasses_watch", "earbuds_audio", "umbrella", "other"] },
         "title": { "type": "string", "minLength": 2, "maxLength": 100 },
         "location": { "type": "string", "minLength": 2, "maxLength": 100 },
         "status": { "type": "string", "enum": ["open", "claim_requested", "verified", "returned", "expired"] },
@@ -57,6 +61,30 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["itemId", "authorId", "authorName", "authorEmail", "createdAt"]
+    },
+    "ItemIntakePrivate": {
+      "title": "ItemIntakePrivate",
+      "description": "Staff-only office intake and handover record (/items/{itemId}/private/intake). Never readable by regular students or approved claimants.",
+      "type": "object",
+      "properties": {
+        "shelfBin": { "type": "string", "maxLength": 40 },
+        "intakeAt": { "type": "string", "format": "date-time" },
+        "loggedByUid": { "type": "string", "maxLength": 128 },
+        "finderName": { "type": "string", "maxLength": 80 },
+        "finderContact": { "type": "string", "maxLength": 100 },
+        "finderAnonymous": { "type": "boolean" },
+        "ownerName": { "type": "string", "maxLength": 80 },
+        "ownerMatricOrStaffId": { "type": "string", "maxLength": 40 },
+        "ownerContact": { "type": "string", "maxLength": 100 },
+        "staffNotes": { "type": "string", "maxLength": 500 },
+        "handoverMethod": { "type": "string", "enum": ["student_id", "staff_id", "verification_question", "serial_match", "other"] },
+        "collectorName": { "type": "string", "maxLength": 80 },
+        "collectorIdRef": { "type": "string", "maxLength": 40 },
+        "handedOverByUid": { "type": "string", "maxLength": 128 },
+        "handedOverAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["loggedByUid", "updatedAt"]
     },
     "ItemSecret": {
       "title": "ItemSecret",
@@ -91,6 +119,7 @@
         "itemTitle": { "type": "string", "maxLength": 100 },
         "claimantId": { "type": "string", "maxLength": 128 },
         "finderId": { "type": "string", "maxLength": 128 },
+        "holdingLocation": { "type": "string", "enum": ["finder_holding", "security_main_gate", "student_affairs_office", "faculty_officer", "library_desk"], "description": "Optional holding desk copy enabling queryable desk-custody scoping for Campus Security." },
         "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
         "resubmitted": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -201,7 +230,7 @@
       "description": "Immutable append-only Campus Security & Admin audit trail without PII.",
       "type": "object",
       "properties": {
-        "action": { "type": "string", "enum": ["custody_confirmed", "claim_approved", "claim_rejected", "item_returned", "item_deleted", "role_changed"] },
+        "action": { "type": "string", "enum": ["custody_confirmed", "claim_approved", "claim_rejected", "item_returned", "item_deleted", "role_changed", "item_logged", "item_edited", "items_expired", "direct_handover"] },
         "actorId": { "type": "string", "maxLength": 128 },
         "actorRole": { "type": "string", "enum": ["student", "staff", "security", "admin"] },
         "targetType": { "type": "string", "enum": ["item", "claim", "role"] },
@@ -210,6 +239,23 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["action", "actorId", "actorRole", "targetType", "targetId", "summary", "createdAt"]
+    },
+    "CampusStats": {
+      "title": "CampusStats",
+      "description": "Admin-synced campus summary snapshot (/stats/campus) complementing capped limit(50) getCountFromServer queries; readable by staff/admins only.",
+      "type": "object",
+      "properties": {
+        "totalItems": { "type": "integer", "minimum": 0, "maximum": 1000000 },
+        "totalFound": { "type": "integer", "minimum": 0, "maximum": 1000000 },
+        "foundReturned": { "type": "integer", "minimum": 0, "maximum": 1000000 },
+        "totalReturned": { "type": "integer", "minimum": 0, "maximum": 1000000 },
+        "custodyCount": { "type": "integer", "minimum": 0, "maximum": 1000000 },
+        "awaitingCustodyCount": { "type": "integer", "minimum": 0, "maximum": 1000000 },
+        "pendingClaimsCount": { "type": "integer", "minimum": 0, "maximum": 1000000 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["totalItems", "totalFound", "foundReturned", "totalReturned", "custodyCount", "awaitingCustodyCount", "pendingClaimsCount", "updatedAt", "updatedByUid"]
     }
   },
   "firestore": {
@@ -217,9 +263,13 @@
       "schema": "Item",
       "description": "Public campus lost and found records readable only by verified Nile members."
     },
-    "/items/{itemId}/private/{docId}": {
+    "/items/{itemId}/private/intake": {
+      "schema": "ItemIntakePrivate",
+      "description": "Staff-only office intake and direct handover record (shelfBin, walk-in contact, collector details). Never readable by regular students or approved claimants."
+    },
+    "/items/{itemId}/private/details": {
       "schema": "ItemPrivateDetails",
-      "description": "Private reporter details accessible to the item author, campus staff/admin, or an approved claimant."
+      "description": "Private reporter details (get-only, list: false) accessible to the item author, isAdmin(), isSecurity() scoped to desk items (isDeskItem), or an approved claimant restricted to finder_holding items only."
     },
     "/items/{itemId}/secrets/{secretId}": {
       "schema": "ItemSecret",
@@ -268,6 +318,10 @@
     "/auditLogs/{logId}": {
       "schema": "AuditLog",
       "description": "Append-only campus moderation, custody, handover, deletion, and role-change audit trail."
+    },
+    "/stats/campus": {
+      "schema": "CampusStats",
+      "description": "Admin-synced campus summary snapshot (get: isStaffOrAdmin(), create/update: isAdmin(), list/delete: false)."
     }
   }
 }

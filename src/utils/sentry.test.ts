@@ -59,3 +59,24 @@ test('beforeSend scrubs emails, authorization headers, bearer tokens, and verifi
   assert.ok(!result.exception?.values[0].value.includes('mytoken123'));
   assert.ok(!result.exception?.values[0].value.includes('aisha@nileuniversity.edu.ng'));
 });
+
+test('beforeSend scrubs Nigerian phone numbers (grouped) and matric numbers', () => {
+  const event: SentryEventPayload = {
+    event_id: 'def456',
+    timestamp: 1700000000,
+    platform: 'javascript',
+    level: 'error',
+    environment: 'production',
+    message: 'Failed for phone 0803 123 45 67 and matric 24/ENG/0192',
+    extra: {
+      note: 'Alt +234 803 123 4567 and id 201203045',
+    },
+  };
+  const result = beforeSend(event);
+  assert.ok(result);
+  assert.ok(!result.message.includes('0803 123 45 67'));
+  assert.ok(!result.message.includes('24/ENG/0192'));
+  assert.ok(result.message.includes('[redacted-phone]'));
+  assert.ok(result.message.includes('[redacted-matric]'));
+  assert.equal(result.extra?.note, 'Alt [redacted-phone] and id [redacted-matric]');
+});

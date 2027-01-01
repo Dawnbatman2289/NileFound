@@ -3,6 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Firestore claim lifecycle queries, private verification loading, and atomic decisions.
+ * Enforces M1/M1-R2 security contracts:
+ * - Always writes `holdingLocation` on claim create (required for desk items)
+ * - Scopes Security `list` & sibling queries with `where('holdingLocation', 'in', DESK_HOLDING_LOCATIONS)`
+ * - Loops paginated message/sibling cleanup to avoid 50-doc orphan caps
  */
 
 import {
@@ -10,8 +14,7 @@ import {
   runTransaction, serverTimestamp, QueryDocumentSnapshot, DocumentData, Unsubscribe,
 } from 'firebase/firestore';
 import { db, auth, handleFirestoreError, OperationType } from '../../lib/firebase.ts';
-import { ClaimRecord, User } from '../../types/index.ts';
-import { canUserModerate } from '../../utils/admin.ts';
+import { ClaimRecord, DESK_HOLDING_LOCATIONS, User } from '../../types/index.ts';
 import { normalizeNileEmail, resolveDisplayName } from '../../utils/authValidation.ts';
 import {
   ClaimDecisionBatchPlan,
@@ -26,6 +29,42 @@ import {
   assertFirestoreReady, mapDocToClaimRecord, withOfflineRetry,
 } from './helpers.ts';
 import { syncPublicPreviewStatus } from './items.ts';
+
+function resolveClaimRoleFlags(
+  user: User | null,
+  overrides?: { isAdmin?: boolean; isSecurity?: boolean }
+): { isAdmin: boolean; isSecurityOnly: boolean } {
+  const isAdmin = overrides?.isAdmin ?? (user?.role === 'admin' || user?.isAdmin === true);
+  const isSecurity = overrides?.isSecurity ?? user?.role === 'security';
+  return { isAdmin, isSecurityOnly: Boolean(isSecurity && !isAdmin) };
+}
+
+async function fetchPaginatedSubcollection(
+  colRef: ReturnType<typeof collection>,
+  maxTotal = 450,
+  extraConstraints: ReturnType<typeof where>[] = []
+): Promise<QueryDocumentSnapshot<DocumentData>[]> {
+  const collected: QueryDocumentSnapshot<DocumentData>[] = [];
+  let cursor: QueryDocumentSnapshot<DocumentData> | undefined;
+
+  while (collected.length < maxTotal) {
+    const pageLimit = Math.min(50, maxTotal - collected.length);
+    const snap = await getDocs(
+      query(
+        colRef,
+        ...extraConstraints,
+        ...(cursor ? [startAfter(cursor)] : []),
+        limit(pageLimit)
+      )
+    );
+    if (snap.empty) break;
+    collected.push(...snap.docs);
+    if (snap.docs.length < pageLimit) break;
+    cursor = snap.docs[snap.docs.length - 1];
+  }
+
+  return collected;
+}
 
 export async function fetchClaimPrivateDetails(itemId: string, claimId: string): Promise<ClaimPrivateDetails> {
   try {
@@ -48,7 +87,8 @@ export function subscribeToRealtimeClaims(
   user: User | null,
   onSuccess: (claims: ClaimRecord[], hasMore: boolean, cursor?: ClaimsCursor) => void,
   onError?: (err: Error) => void,
-  pageSize = CLAIMS_PAGE_SIZE
+  pageSize = CLAIMS_PAGE_SIZE,
+  options?: { isAdmin?: boolean; isSecurity?: boolean }
 ): Unsubscribe {
   const uid = auth.currentUser?.uid;
   if (!uid || !db) {
@@ -57,14 +97,24 @@ export function subscribeToRealtimeClaims(
     return () => {};
   }
 
+  const safePageSize = Math.min(Math.max(1, pageSize), 49);
+  const { isAdmin, isSecurityOnly } = resolveClaimRoleFlags(user, options);
+
   try {
-    if (canUserModerate(user)) {
-      const q = query(collection(db, CLAIMS), orderBy('createdAt', 'desc'), limit(pageSize + 1));
+    if (isAdmin || isSecurityOnly) {
+      const q = isSecurityOnly
+        ? query(
+            collection(db, CLAIMS),
+            where('holdingLocation', 'in', [...DESK_HOLDING_LOCATIONS]),
+            orderBy('createdAt', 'desc'),
+            limit(safePageSize + 1)
+          )
+        : query(collection(db, CLAIMS), orderBy('createdAt', 'desc'), limit(safePageSize + 1));
       return onSnapshot(
         q,
         (snapshot) => {
-          const hasMore = snapshot.docs.length > pageSize;
-          const pageDocs = snapshot.docs.slice(0, pageSize);
+          const hasMore = snapshot.docs.length > safePageSize;
+          const pageDocs = snapshot.docs.slice(0, safePageSize);
           onSuccess(pageDocs.map(mapDocToClaimRecord), hasMore, hasMore ? { main: pageDocs.at(-1) } : undefined);
         },
         (error) => {
@@ -96,10 +146,10 @@ export function subscribeToRealtimeClaims(
     };
 
     const unsubClaimant = onSnapshot(
-      query(collection(db, CLAIMS), where('claimantId', '==', uid), orderBy('createdAt', 'desc'), limit(pageSize + 1)),
+      query(collection(db, CLAIMS), where('claimantId', '==', uid), orderBy('createdAt', 'desc'), limit(safePageSize + 1)),
       (snap) => {
-        hasMoreClaimant = snap.docs.length > pageSize;
-        claimantDocs = snap.docs.slice(0, pageSize);
+        hasMoreClaimant = snap.docs.length > safePageSize;
+        claimantDocs = snap.docs.slice(0, safePageSize);
         emitMerged();
       },
       (error) => {
@@ -111,10 +161,10 @@ export function subscribeToRealtimeClaims(
     let unsubFinder: Unsubscribe = () => {};
     try {
       unsubFinder = onSnapshot(
-        query(collection(db, CLAIMS), where('finderId', '==', uid), orderBy('createdAt', 'desc'), limit(pageSize + 1)),
+        query(collection(db, CLAIMS), where('finderId', '==', uid), orderBy('createdAt', 'desc'), limit(safePageSize + 1)),
         (snap) => {
-          hasMoreFinder = snap.docs.length > pageSize;
-          finderDocs = snap.docs.slice(0, pageSize);
+          hasMoreFinder = snap.docs.length > safePageSize;
+          finderDocs = snap.docs.slice(0, safePageSize);
           emitMerged();
         },
         (error) => {
@@ -141,19 +191,35 @@ export function subscribeToRealtimeClaims(
 export async function fetchMoreClaimsPage(
   user: User | null,
   cursor: ClaimsCursor,
-  pageSize = CLAIMS_PAGE_SIZE
+  pageSize = CLAIMS_PAGE_SIZE,
+  options?: { isAdmin?: boolean; isSecurity?: boolean }
 ): Promise<ClaimsPage> {
   const uid = auth.currentUser?.uid;
   if (!uid) return { claims: [], hasMore: false };
 
+  const safePageSize = Math.min(Math.max(1, pageSize), 49);
+  const { isAdmin, isSecurityOnly } = resolveClaimRoleFlags(user, options);
+
   try {
-    if (canUserModerate(user)) {
+    if (isAdmin || isSecurityOnly) {
       if (!cursor.main) return { claims: [], hasMore: false };
-      const snap = await getDocs(
-        query(collection(db, CLAIMS), orderBy('createdAt', 'desc'), startAfter(cursor.main), limit(pageSize + 1))
-      );
-      const hasMore = snap.docs.length > pageSize;
-      const pageDocs = snap.docs.slice(0, pageSize);
+      const q = isSecurityOnly
+        ? query(
+            collection(db, CLAIMS),
+            where('holdingLocation', 'in', [...DESK_HOLDING_LOCATIONS]),
+            orderBy('createdAt', 'desc'),
+            startAfter(cursor.main),
+            limit(safePageSize + 1)
+          )
+        : query(
+            collection(db, CLAIMS),
+            orderBy('createdAt', 'desc'),
+            startAfter(cursor.main),
+            limit(safePageSize + 1)
+          );
+      const snap = await getDocs(q);
+      const hasMore = snap.docs.length > safePageSize;
+      const pageDocs = snap.docs.slice(0, safePageSize);
       return {
         claims: pageDocs.map(mapDocToClaimRecord),
         hasMore,
@@ -163,17 +229,17 @@ export async function fetchMoreClaimsPage(
 
     const [claimantSnap, finderSnap] = await Promise.all([
       cursor.claimant
-        ? getDocs(query(collection(db, CLAIMS), where('claimantId', '==', uid), orderBy('createdAt', 'desc'), startAfter(cursor.claimant), limit(pageSize + 1)))
+        ? getDocs(query(collection(db, CLAIMS), where('claimantId', '==', uid), orderBy('createdAt', 'desc'), startAfter(cursor.claimant), limit(safePageSize + 1)))
         : Promise.resolve(null),
       cursor.finder
-        ? getDocs(query(collection(db, CLAIMS), where('finderId', '==', uid), orderBy('createdAt', 'desc'), startAfter(cursor.finder), limit(pageSize + 1)))
+        ? getDocs(query(collection(db, CLAIMS), where('finderId', '==', uid), orderBy('createdAt', 'desc'), startAfter(cursor.finder), limit(safePageSize + 1)))
         : Promise.resolve(null),
     ]);
 
-    const cHasMore = Boolean(claimantSnap && claimantSnap.docs.length > pageSize);
-    const fHasMore = Boolean(finderSnap && finderSnap.docs.length > pageSize);
-    const cDocs = claimantSnap ? claimantSnap.docs.slice(0, pageSize) : [];
-    const fDocs = finderSnap ? finderSnap.docs.slice(0, pageSize) : [];
+    const cHasMore = Boolean(claimantSnap && claimantSnap.docs.length > safePageSize);
+    const fHasMore = Boolean(finderSnap && finderSnap.docs.length > safePageSize);
+    const cDocs = claimantSnap ? claimantSnap.docs.slice(0, safePageSize) : [];
+    const fDocs = finderSnap ? finderSnap.docs.slice(0, safePageSize) : [];
 
     const byId = new Map<string, ClaimRecord>();
     [...cDocs, ...fDocs].forEach((d) => byId.set(d.id, mapDocToClaimRecord(d)));
@@ -243,12 +309,14 @@ export async function saveClaimToFirestore(claim: ClaimRecord, _user?: User | nu
 
       const isFoundStudentId = itemData.type === 'found' && itemData.category === 'student_id';
       const safeItemTitle = isFoundStudentId ? 'A student ID card was found' : claim.itemTitle;
+      const holdingLocation = itemData.holdingLocation || 'finder_holding';
 
       tx.set(claimRef, {
         itemId: claim.itemId,
         itemTitle: safeItemTitle.slice(0, 100),
         claimantId: uid,
         finderId: resolvedFinderId,
+        holdingLocation,
         status: 'pending',
         resubmitted: false,
         createdAt: serverTimestamp(),
@@ -351,8 +419,11 @@ export async function updateClaimStatusInFirestore(
   claimId: string,
   itemId: string,
   status: 'approved' | 'rejected',
-  finderIdForQuery?: string
+  finderIdForQuery?: string,
+  options?: { isAdmin?: boolean; isSecurity?: boolean }
 ): Promise<ClaimDecisionBatchPlan> {
+  const isSecurityOnly = Boolean(options?.isSecurity && !options?.isAdmin && !finderIdForQuery);
+
   try {
     assertFirestoreReady();
     return await decideClaimWithFreshPending({
@@ -360,16 +431,14 @@ export async function updateClaimStatusInFirestore(
       itemId,
       decision: status,
       queryPendingClaimIds: async (targetItemId) => {
-        const pendingSnap = await getDocs(
-          query(
-            collection(db, CLAIMS),
-            where('itemId', '==', targetItemId),
-            where('status', '==', 'pending'),
-            ...(finderIdForQuery ? [where('finderId', '==', finderIdForQuery)] : []),
-            limit(50)
-          )
-        );
-        return pendingSnap.docs.map((d) => d.id);
+        const constraints = [
+          where('itemId', '==', targetItemId),
+          where('status', '==', 'pending'),
+          ...(finderIdForQuery ? [where('finderId', '==', finderIdForQuery)] : []),
+          ...(isSecurityOnly ? [where('holdingLocation', 'in', [...DESK_HOLDING_LOCATIONS])] : []),
+        ];
+        const docs = await fetchPaginatedSubcollection(collection(db, CLAIMS), 400, constraints);
+        return docs.map((d) => d.id);
       },
       commitDecisionBatch: async (candidatePlan) => {
         const candidateIds = Array.from(new Set([claimId, ...candidatePlan.autoRejectedIds]));
@@ -439,10 +508,8 @@ export async function withdrawClaimInFirestore(
 
   try {
     assertFirestoreReady();
-    // Fetch all messages in this claim thread (claimant is now allowed to atomically clear the thread on pending withdrawal)
-    const allMsgsSnap = await getDocs(
-      query(collection(db, CLAIMS, claimId, 'messages'), limit(50))
-    );
+    // Paginate message fetches up to 450 so threads with >50 messages do not orphan on withdrawal.
+    const msgDocs = await fetchPaginatedSubcollection(collection(db, CLAIMS, claimId, 'messages'), 450);
 
     const nextItemStatus = await runTransaction(db, async (tx) => {
       const itemRef = doc(db, ITEMS, itemId);
@@ -466,7 +533,7 @@ export async function withdrawClaimInFirestore(
         throw new Error('Only pending claims can be withdrawn.');
       }
 
-      allMsgsSnap.docs.forEach((msgDoc) => {
+      msgDocs.forEach((msgDoc) => {
         tx.delete(msgDoc.ref);
       });
       if (privateClaimSnap.exists()) {
@@ -497,4 +564,3 @@ export async function withdrawClaimInFirestore(
     handleFirestoreError(error, OperationType.DELETE, `${CLAIMS}/${claimId}`);
   }
 }
-

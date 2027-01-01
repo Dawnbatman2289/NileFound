@@ -16,13 +16,13 @@ import React, {
   useMemo,
 } from 'react';
 import type { AppTab } from '../components/Navbar.tsx';
-import { reportError } from '../components/ErrorBoundary.tsx';
-import { CampusItem, ClaimRecord, ReportPrefill } from '../types/index.ts';
+import { reportError, UNHANDLED_REJECTION_TOAST_EVENT } from '../components/ErrorBoundary.tsx';
+import { CampusItem, ClaimRecord, ReportPrefill, ThemeMode } from '../types/index.ts';
 import { useAuthSession } from '../hooks/useAuthSession.ts';
 import { useNotifications } from '../hooks/useNotifications.ts';
 import { useItemsFeed } from '../hooks/useItemsFeed.ts';
 import { useClaims } from '../hooks/useClaims.ts';
-import { safeSetStorage } from '../utils/storage.ts';
+import { safeRemoveStorage, safeSetStorage } from '../utils/storage.ts';
 import {
   getUnreadChatClaimIds,
   resolveChatNotificationRecipient,
@@ -38,6 +38,68 @@ import {
   resolveManualGuideTab,
 } from '../config/whatsNew.ts';
 
+export interface ToastOptions {
+  title?: string;
+  tone?: 'info' | 'success' | 'warning' | 'error';
+  actionLabel?: string;
+  onAction?: () => void;
+}
+
+export interface UiToast extends ToastOptions {
+  id: string;
+  message: string;
+  createdAt: string;
+}
+
+const THEME_STORAGE_KEY = 'nilefound_theme';
+
+function readStoredThemeMode(): ThemeMode {
+  try {
+    const raw = localStorage.getItem(THEME_STORAGE_KEY);
+    if (raw === 'light' || raw === 'dark') return raw;
+    return 'system';
+  } catch (err) {
+    reportError('Read theme preference failed', err);
+    return 'system';
+  }
+}
+
+function getSystemPrefersDark(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  return window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
+function applyThemeToDocument(mode: ThemeMode, isDark: boolean): void {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  root.classList.toggle('dark', isDark);
+  root.dataset.theme = mode;
+  root.style.colorScheme = isDark ? 'dark' : 'light';
+  const meta = document.querySelector('meta[name="color-scheme"]');
+  if (meta) {
+    meta.setAttribute('content', mode === 'system' ? 'light dark' : mode);
+  }
+}
+
+function consumeInitialShortcut(): 'report-lost' | 'report-found' | 'my-activity' | null {
+  if (typeof window === 'undefined') return null;
+  const params = new URLSearchParams(window.location.search);
+  const action = params.get('action');
+  const tab = params.get('tab');
+  let shortcut: 'report-lost' | 'report-found' | 'my-activity' | null = null;
+  if (action === 'report-lost') shortcut = 'report-lost';
+  else if (action === 'report-found') shortcut = 'report-found';
+  else if (tab === 'my-activity') shortcut = 'my-activity';
+  if (!shortcut) return null;
+
+  params.delete('action');
+  params.delete('tab');
+  const nextSearch = params.toString();
+  const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+  window.history.replaceState(null, '', nextUrl);
+  return shortcut;
+}
+
 export interface AppContextValue {
   activeTab: AppTab;
   prevTab: AppTab;
@@ -48,8 +110,13 @@ export interface AppContextValue {
   isOnline: boolean;
   lowDataMode: boolean;
   setLowDataMode: React.Dispatch<React.SetStateAction<boolean>>;
+  themeMode: ThemeMode;
+  setThemeMode: (mode: ThemeMode) => void;
   isDarkMode: boolean;
   toggleDarkMode: () => void;
+  showToast: (message: string, opts?: ToastOptions) => void;
+  uiToast: UiToast | null;
+  dismissUiToast: () => void;
   savedDraftCount: number;
   markDraftSaved: () => void;
   markDraftCleared: () => void;
@@ -59,6 +126,10 @@ export interface AppContextValue {
   closeReportModal: () => void;
   isPrivacyModalOpen: boolean;
   setIsPrivacyModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  isCampusInfoOpen: boolean;
+  setIsCampusInfoOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  isCommandPaletteOpen: boolean;
+  setIsCommandPaletteOpen: React.Dispatch<React.SetStateAction<boolean>>;
   guideModalTab: GuideModalTab | null;
   openGuideModal: (tab?: GuideModalTab) => void;
   closeGuideModal: () => void;
@@ -92,6 +163,7 @@ const AppContext = createContext<AppContextValue | null>(null);
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [activeTab, setActiveTabState] = useState<AppTab>('feed');
   const prevTabRef = useRef<AppTab>('feed');
+  const launchedShortcutRef = useRef(false);
   const setActiveTab = useCallback((nextTab: AppTab) => {
     setActiveTabState((curr) => {
       prevTabRef.current = curr;
@@ -130,17 +202,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return false;
     }
   });
-  const [isDarkMode, setIsDarkMode] = useState(() => {
-    try {
-      return localStorage.getItem('nilefound_theme') === 'dark';
-    } catch (err) {
-      reportError('Read theme preference failed', err);
-      return false;
+  const [themeMode, setThemeModeState] = useState<ThemeMode>(readStoredThemeMode);
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(getSystemPrefersDark);
+  const isDarkMode = themeMode === 'system' ? systemPrefersDark : themeMode === 'dark';
+
+  const setThemeMode = useCallback((mode: ThemeMode) => {
+    setThemeModeState(mode);
+    if (mode === 'system') {
+      safeRemoveStorage(THEME_STORAGE_KEY);
+    } else {
+      safeSetStorage(THEME_STORAGE_KEY, mode);
     }
-  });
+  }, []);
+
+  const [uiToast, setUiToast] = useState<UiToast | null>(null);
+  const showToast = useCallback((message: string, opts?: ToastOptions) => {
+    setUiToast({
+      id: `ui-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      message,
+      title: opts?.title,
+      tone: opts?.tone ?? 'info',
+      actionLabel: opts?.actionLabel,
+      onAction: opts?.onAction,
+      createdAt: new Date().toISOString(),
+    });
+  }, []);
+  const dismissUiToast = useCallback(() => setUiToast(null), []);
+
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [reportPrefill, setReportPrefill] = useState<ReportPrefill | null>(null);
   const [isPrivacyModalOpen, setIsPrivacyModalOpen] = useState(false);
+  const [isCampusInfoOpen, setIsCampusInfoOpen] = useState(false);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [guideModalTab, setGuideModalTab] = useState<GuideModalTab | null>(null);
   const [hasUnseenWhatsNew, setHasUnseenWhatsNew] = useState<boolean>(() => {
     try {
@@ -236,13 +329,69 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [setFeedItems, setClaims, clearFeedItems, clearClaims, clearNotifications, removeClaimsForItem]);
 
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', isDarkMode);
-    safeSetStorage('nilefound_theme', isDarkMode ? 'dark' : 'light');
-  }, [isDarkMode]);
+    applyThemeToDocument(themeMode, isDarkMode);
+  }, [themeMode, isDarkMode]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (event: MediaQueryListEvent) => {
+      // Never remove an explicit user override when OS appearance changes.
+      setSystemPrefersDark(event.matches);
+    };
+    mq.addEventListener('change', onChange);
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === THEME_STORAGE_KEY || event.key === null) {
+        setThemeModeState(readStoredThemeMode());
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => {
+      mq.removeEventListener('change', onChange);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  useEffect(() => {
+    const onUnhandledToast = (event: Event) => {
+      const detail = (event as CustomEvent<{
+        title?: string;
+        message?: string;
+        tone?: ToastOptions['tone'];
+        actionLabel?: string;
+        actionType?: string;
+      }>).detail;
+      if (!detail?.message) return;
+      showToast(detail.message, {
+        title: detail.title,
+        tone: detail.tone ?? 'warning',
+        actionLabel: detail.actionLabel,
+        onAction: detail.actionType === 'reload' ? () => window.location.reload() : undefined,
+      });
+    };
+    window.addEventListener(UNHANDLED_REJECTION_TOAST_EVENT, onUnhandledToast);
+    return () => window.removeEventListener(UNHANDLED_REJECTION_TOAST_EVENT, onUnhandledToast);
+  }, [showToast]);
 
   useEffect(() => {
     safeSetStorage('nilefound_low_data', String(lowDataMode));
   }, [lowDataMode]);
+
+  useEffect(() => {
+    const shortcut = consumeInitialShortcut();
+    if (shortcut) {
+      launchedShortcutRef.current = true;
+      if (shortcut === 'report-lost') {
+        setReportPrefill({ type: 'lost' });
+        setIsReportModalOpen(true);
+      } else if (shortcut === 'report-found') {
+        setReportPrefill({ type: 'found' });
+        setIsReportModalOpen(true);
+      } else if (shortcut === 'my-activity') {
+        setActiveTab('activity');
+      }
+    }
+  }, [setActiveTab]);
 
   useEffect(() => {
     const onOnline = () => setIsOnline(true);
@@ -371,7 +520,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setShowLoginForSharedItem(true);
     setActiveTab('login');
   }, [setActiveTab]);
-  const toggleDarkMode = useCallback(() => setIsDarkMode((p) => !p), []);
+  const toggleDarkMode = useCallback(() => {
+    const nextIsDark = !isDarkMode;
+    const osDark = getSystemPrefersDark();
+    // MWG 2-state toggle: revert to 'system' when matching OS preference, else pin explicit override.
+    setThemeMode(nextIsDark === osDark ? 'system' : nextIsDark ? 'dark' : 'light');
+  }, [isDarkMode, setThemeMode]);
   const markDraftSaved = useCallback(() => setSavedDraftCount(1), []);
   const markDraftCleared = useCallback(() => setSavedDraftCount(0), []);
 
@@ -404,7 +558,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   useEffect(() => {
-    if (!authSession.currentUser || authSession.initializing || sharedItemId || hasAutoPromptedGuideRef.current) {
+    if (
+      !authSession.currentUser ||
+      authSession.initializing ||
+      sharedItemId ||
+      launchedShortcutRef.current ||
+      hasAutoPromptedGuideRef.current
+    ) {
       return;
     }
     hasAutoPromptedGuideRef.current = true;
@@ -432,8 +592,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       isOnline,
       lowDataMode,
       setLowDataMode,
+      themeMode,
+      setThemeMode,
       isDarkMode,
       toggleDarkMode,
+      showToast,
+      uiToast,
+      dismissUiToast,
       savedDraftCount,
       markDraftSaved,
       markDraftCleared,
@@ -443,6 +608,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       closeReportModal,
       isPrivacyModalOpen,
       setIsPrivacyModalOpen,
+      isCampusInfoOpen,
+      setIsCampusInfoOpen,
+      isCommandPaletteOpen,
+      setIsCommandPaletteOpen,
       guideModalTab,
       openGuideModal,
       closeGuideModal,
@@ -471,9 +640,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       navigateToLogin,
     }),
     [
-      activeTab, setActiveTab, sharedItemId, showLoginForSharedItem, clearSharedItemId, isOnline, lowDataMode, isDarkMode, toggleDarkMode,
+      activeTab, setActiveTab, sharedItemId, showLoginForSharedItem, clearSharedItemId, isOnline, lowDataMode,
+      themeMode, setThemeMode, isDarkMode, toggleDarkMode, showToast, uiToast, dismissUiToast,
       savedDraftCount, markDraftSaved, markDraftCleared, isReportModalOpen, reportPrefill,
-      openReportModal, closeReportModal, isPrivacyModalOpen, guideModalTab, openGuideModal, closeGuideModal, hasUnseenWhatsNew,
+      openReportModal, closeReportModal, isPrivacyModalOpen, isCampusInfoOpen, isCommandPaletteOpen,
+      guideModalTab, openGuideModal, closeGuideModal, hasUnseenWhatsNew,
       selectedItemForClaim, editingItem,
       activeChatTarget, closeChatModal, openClaimChat, unreadChatClaimIds, pendingClaimsCount,
       authSession, notifState, itemsFeed, claimsState, handleSetDemoMode,

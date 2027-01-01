@@ -44,28 +44,31 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     onClearSessionAuthError,
   });
   const displayError = authState.errorMessage || sessionAuthError;
+  const isInAppWebView =
+    typeof navigator !== 'undefined' &&
+    /WhatsApp|FBAN|FBAV|Instagram|Line\/|Snapchat/i.test(navigator.userAgent || '');
 
   return (
     <div className="max-w-xl mx-auto py-6 space-y-6">
       {currentUser ? (
         <SignedInCard currentUser={currentUser} onNavigateToFeed={onNavigateToFeed} onSignOut={authState.handleSignOut} />
       ) : (
-        <div className="bg-white dark:bg-[#1E1C18] rounded-[12px] border border-[#C4BBAF] dark:border-[#3E3931] shadow-xs overflow-hidden">
+        <div className="bg-white dark:bg-[#1E1C18] rounded-[12px] border border-[#C4BBAF] dark:border-[#3E3931] shadow-[var(--shadow-card)] overflow-hidden">
           <div className="bg-[#FAF6EF] dark:bg-[#141311] px-5 py-3.5 border-b border-[#C4BBAF] dark:border-[#3E3931] flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Shield className="w-4 h-4 text-[#0F6E6E] dark:text-[#199595]" />
+              <Shield className="w-4 h-4 text-[var(--color-accent-ink)]" />
               <span className="font-medium text-sm text-[#1F1B16] dark:text-[#F5F1EA]">NileFound Campus Sign-In</span>
             </div>
-            <span className="text-xs bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[#0F6E6E] dark:text-[#199595] border border-[#0F6E6E]/20 font-sans font-medium px-2 py-0.5 rounded-[10px]">
+            <span className="text-xs bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[var(--color-accent-ink)] border border-[#0F6E6E]/20 font-sans font-medium px-2 py-0.5 rounded-[10px]">
               Nile University Account
             </span>
           </div>
 
           <div className="p-6 sm:p-8 space-y-6">
             <div className="space-y-1.5 text-center sm:text-left">
-              <h2 className="font-serif text-lg sm:text-xl font-bold text-[#1F1B16] dark:text-[#F5F1EA] tracking-tight">
+              <h1 className="font-serif text-lg sm:text-xl font-bold text-[#1F1B16] dark:text-[#F5F1EA] tracking-tight">
                 Sign in to your campus account
-              </h2>
+              </h1>
               <p className="text-sm text-[#4A443C] dark:text-[#CEC7BB] leading-relaxed">
                 Sign in with your verified @nileuniversity.edu.ng email to report, search, and claim lost or found items.
               </p>
@@ -113,7 +116,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     <label htmlFor="login-password" className="block text-sm font-medium text-[#4A443C] dark:text-[#CEC7BB] mb-1">Password</label>
                     <div className="relative">
                       <input id="login-password" type={authState.showPassword ? 'text' : 'password'} autoComplete={authState.mode === 'sign-up' ? 'new-password' : 'current-password'} required minLength={8} value={authState.password} onChange={(e) => authState.setPassword(e.target.value)} placeholder="Password" className={`${INPUT_CLASS} pr-20`} />
-                      <button type="button" onClick={() => authState.setShowPassword((v) => !v)} className="absolute right-2 top-1/2 -translate-y-1/2 px-2.5 py-1.5 text-sm font-medium text-[#0F6E6E] dark:text-[#199595] hover:underline cursor-pointer" aria-label={authState.showPassword ? 'Hide password' : 'Show password'}>
+                      <button
+                        type="button"
+                        aria-pressed={authState.showPassword}
+                        onClick={() => authState.setShowPassword((v) => !v)}
+                        className="absolute right-0.5 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] px-3 inline-flex items-center justify-center text-sm font-medium text-[var(--color-accent-ink)] hover:underline cursor-pointer rounded-[8px]"
+                        aria-label={authState.showPassword ? 'Hide password' : 'Show password'}
+                      >
                         {authState.showPassword ? 'Hide' : 'Show'}
                       </button>
                     </div>
@@ -132,11 +141,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   </button>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                    <button type="button" onClick={() => { authState.clearFeedback(); authState.setMode(authState.mode === 'sign-up' ? 'sign-in' : 'sign-up'); }} className="text-[#0F6E6E] dark:text-[#199595] underline cursor-pointer min-h-[44px]">
+                    <button type="button" onClick={() => { authState.clearFeedback(); authState.setMode(authState.mode === 'sign-up' ? 'sign-in' : 'sign-up'); }} className="text-[var(--color-accent-ink)] underline cursor-pointer min-h-[44px]">
                       {authState.mode === 'sign-up' ? 'Already have an account? Sign in' : 'Create an account'}
                     </button>
                     {authState.mode === 'sign-in' && (
-                      <button type="button" onClick={authState.handleForgotPassword} className="text-[#0F6E6E] dark:text-[#199595] underline cursor-pointer min-h-[44px]">
+                      <button type="button" onClick={authState.handleForgotPassword} className="text-[var(--color-accent-ink)] underline cursor-pointer min-h-[44px]">
                         Forgot password
                       </button>
                     )}
@@ -149,9 +158,21 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   <span className="h-px flex-1 bg-[#C4BBAF] dark:bg-[#3E3931]" />
                 </div>
 
-                <button type="button" onClick={authState.handleGoogleSignIn} disabled={authState.isSigningIn} className="w-full min-h-[44px] bg-white dark:bg-[#28241F] hover:bg-[#FAF6EF] dark:hover:bg-[#332E27] text-[#1F1B16] dark:text-[#F5F1EA] border border-[#857C70] dark:border-[#787065] rounded-[10px] text-sm font-medium cursor-pointer">
-                  Continue with Google
-                </button>
+                <div className="space-y-2.5">
+                  <button type="button" onClick={authState.handleGoogleSignIn} disabled={authState.isSigningIn} className="w-full min-h-[44px] bg-white dark:bg-[#28241F] hover:bg-[#FAF6EF] dark:hover:bg-[#332E27] text-[#1F1B16] dark:text-[#F5F1EA] border border-[#857C70] dark:border-[#787065] rounded-[10px] text-sm font-medium cursor-pointer">
+                    Continue with Google
+                  </button>
+                  <p
+                    role={isInAppWebView ? 'status' : undefined}
+                    className={`text-xs leading-relaxed rounded-[10px] px-3 py-2 ${
+                      isInAppWebView
+                        ? 'bg-[#FEF7E9] dark:bg-[#2B210A] border border-[#E8A317]/40 text-[#7A5000] dark:text-[#F9CF7C] font-medium'
+                        : 'text-[#5C554C] dark:text-[#A8A095]'
+                    }`}
+                  >
+                    If Google sign-in is blocked inside WhatsApp or another in-app browser, open this link in Chrome or Safari — or use email sign-in above.
+                  </p>
+                </div>
 
                 {import.meta.env.DEV && onSwitchDemoPersona && devPersonas.length > 0 && (
                   <div className="pt-4 border-t border-[#C4BBAF] dark:border-[#3E3931] space-y-3">
@@ -179,7 +200,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                           </span>
                           <span className="min-w-0">
                             <span className="block text-sm font-semibold text-[#1F1B16] dark:text-[#F5F1EA] truncate">{persona.user.name}</span>
-                            <span className="block text-xs text-[#0F6E6E] dark:text-[#199595] font-medium">{persona.badge}</span>
+                            <span className="block text-xs text-[var(--color-accent-ink)] font-medium">{persona.badge}</span>
                           </span>
                         </button>
                       ))}

@@ -6,7 +6,6 @@
  */
 
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check';
 import { getAuth, signOut } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
 
@@ -23,10 +22,16 @@ if (typeof window !== 'undefined' && appCheckSiteKey) {
     }
   }
 
-  initializeAppCheck(app, {
-    provider: new ReCaptchaV3Provider(appCheckSiteKey),
-    isTokenAutoRefreshEnabled: true,
-  });
+  void import('firebase/app-check')
+    .then(({ initializeAppCheck, ReCaptchaV3Provider }) => {
+      initializeAppCheck(app, {
+        provider: new ReCaptchaV3Provider(appCheckSiteKey),
+        isTokenAutoRefreshEnabled: true,
+      });
+    })
+    .catch((err) => {
+      console.warn('[NileFound] Optional App Check initialization failed:', err);
+    });
 }
 
 export const auth = getAuth(app);
