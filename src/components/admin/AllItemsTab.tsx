@@ -321,7 +321,7 @@ export const AllItemsTab: React.FC<AllItemsTabProps> = ({
     <div className={`${ADMIN_CARD} overflow-hidden`}>
       <div className="p-5 border-b border-[#C4BBAF] dark:border-[#3E3931] flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="font-serif font-bold text-base">Master Inventory Control</h3>
+          <h2 className="font-serif font-bold text-base">Master Inventory Control</h2>
           <p className="text-sm text-[#4A443C] dark:text-[#CEC7BB] mt-0.5">
             Search, filter, batch-manage, and inspect all loaded campus notices.
           </p>
@@ -403,7 +403,7 @@ export const AllItemsTab: React.FC<AllItemsTabProps> = ({
       {unlistedPlaces.length > 0 && (
         <div className="px-5 py-3 border-b border-[#C4BBAF] dark:border-[#3E3931] bg-[#FAF6EF] dark:bg-[#141311]">
           <p className="text-xs font-semibold text-[#4A443C] dark:text-[#CEC7BB] mb-2">
-            Unlisted places typed under &quot;Other&quot; — click a chip to filter:
+            Unlisted places typed under &quot;Other&quot;. Click a chip to filter:
           </p>
           <div className="flex flex-wrap gap-2">
             {unlistedPlaces.map((place) => {
@@ -414,7 +414,7 @@ export const AllItemsTab: React.FC<AllItemsTabProps> = ({
                   type="button"
                   aria-pressed={active}
                   onClick={() => setUnlistedFilter(active ? '' : place.location)}
-                  className={`min-h-[34px] text-xs px-2.5 py-1 rounded-full border transition-colors cursor-pointer max-w-full break-words ${
+                  className={`min-h-[44px] text-xs px-3 py-1.5 rounded-full border transition-colors cursor-pointer max-w-full break-words ${
                     active
                       ? 'bg-[#0F6E6E] text-white border-[#0F6E6E] font-semibold'
                       : 'border-[#857C70] dark:border-[#787065] text-[#1F1B16] dark:text-[#F5F1EA] hover:border-[#0F6E6E]'
@@ -797,9 +797,9 @@ export const AllItemsTab: React.FC<AllItemsTabProps> = ({
       >
         {confirmCopy && (
           <div className={`p-5 sm:p-6 shadow-xl ${ADMIN_CARD}`}>
-            <h1 id="inventory-confirm-title" className="font-serif text-base font-bold">
+            <h2 id="inventory-confirm-title" className="font-serif text-base font-bold">
               {confirmCopy.title}
-            </h1>
+            </h2>
             <p id="inventory-confirm-desc" className="mt-2 text-sm text-[#4A443C] dark:text-[#CEC7BB] leading-relaxed">
               {confirmCopy.body}
             </p>

@@ -51,6 +51,7 @@ interface FeedViewProps {
   onLoadAll?: () => void;
   hasMoreItems?: boolean;
   isLoadingMoreItems?: boolean;
+  onDetailOpenChange?: (open: boolean) => void;
 }
 
 const FeedEmptyState: React.FC<{
@@ -87,17 +88,29 @@ const FeedHeroBanner: React.FC<{
   onOpenReportModal: () => void;
   onOpenCampusInfo?: () => void;
 }> = ({ showSignIn, foundCount, lostCount, onNavigateToLogin, onOpenReportModal, onOpenCampusInfo }) => (
-  <div className="hero-board border border-[#C4BBAF] dark:border-[#3E3931] rounded-[12px] px-4 py-3.5 sm:px-5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+  <div className="hero-board border border-[#C4BBAF] dark:border-[#3E3931] rounded-[12px] px-3.5 py-3 sm:px-5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4">
     <div className="flex items-center gap-4 min-w-0">
       <div className="hidden md:flex shrink-0">
         <NoticeBoardHeroGraphic />
       </div>
-      <div className="space-y-1 min-w-0">
-        <h1 className="font-serif font-bold text-lg sm:text-xl text-[#1F1B16] dark:text-[#F5F1EA] leading-snug">
-          Campus Lost &amp; Found Board
-        </h1>
+      <div className="space-y-1 min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="font-serif font-bold text-base sm:text-xl text-[#1F1B16] dark:text-[#F5F1EA] leading-snug">
+            Campus Lost &amp; Found
+          </h1>
+          {onOpenCampusInfo && (
+            <button
+              type="button"
+              onClick={onOpenCampusInfo}
+              className="sm:hidden inline-flex items-center gap-1.5 bg-[#FAF6EF] dark:bg-[#141311] text-[#1F1B16] dark:text-[#F5F1EA] text-xs font-medium px-2.5 rounded-[10px] border border-[#C4BBAF] dark:border-[#3E3931] min-h-[44px] cursor-pointer shrink-0 btn-campus"
+            >
+              <Building2 className="w-3.5 h-3.5 text-[var(--color-accent-ink)]" aria-hidden="true" />
+              <span>Desks</span>
+            </button>
+          )}
+        </div>
         <p className="text-xs sm:text-sm text-[#4A443C] dark:text-[#CEC7BB] leading-relaxed">
-          Found something? Drop it at Main Gate Security or Student Affairs, then post a notice here.
+          Drop found items at Main Gate Security or Student Affairs, then post a notice here.
         </p>
         {(foundCount > 0 || lostCount > 0) && (
           <p className="text-xs text-[#5C554C] dark:text-[#A8A095] font-medium tabular-nums">
@@ -110,12 +123,12 @@ const FeedHeroBanner: React.FC<{
         )}
       </div>
     </div>
-    <div className="flex flex-wrap items-center gap-2 shrink-0">
+    <div className={`${showSignIn ? 'flex' : 'hidden sm:flex'} flex-wrap items-center gap-2 shrink-0`}>
       {onOpenCampusInfo && (
         <button
           type="button"
           onClick={onOpenCampusInfo}
-          className="inline-flex items-center gap-1.5 bg-[#FAF6EF] dark:bg-[#141311] hover:bg-[#F5EFE4] dark:hover:bg-[#28241F] text-[#1F1B16] dark:text-[#F5F1EA] text-xs sm:text-sm font-medium px-3 py-2 rounded-[10px] border border-[#C4BBAF] dark:border-[#3E3931] transition-colors min-h-[44px] cursor-pointer btn-campus"
+          className="hidden sm:inline-flex items-center gap-1.5 bg-[#FAF6EF] dark:bg-[#141311] hover:bg-[#F5EFE4] dark:hover:bg-[#28241F] text-[#1F1B16] dark:text-[#F5F1EA] text-xs sm:text-sm font-medium px-3 py-2 rounded-[10px] border border-[#C4BBAF] dark:border-[#3E3931] transition-colors min-h-[44px] cursor-pointer btn-campus"
         >
           <Building2 className="w-4 h-4 text-[var(--color-accent-ink)]" aria-hidden="true" />
           <span>Desks</span>
@@ -125,7 +138,7 @@ const FeedHeroBanner: React.FC<{
         <button
           type="button"
           onClick={onNavigateToLogin}
-          className="inline-flex items-center gap-1.5 bg-white dark:bg-[#28241F] hover:bg-[#F5EFE4] dark:hover:bg-[#332E27] text-[#1F1B16] dark:text-[#F5F1EA] text-xs sm:text-sm font-medium px-3.5 py-2 rounded-[10px] border border-[#857C70] dark:border-[#787065] transition-colors min-h-[44px] cursor-pointer btn-campus"
+          className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 bg-white dark:bg-[#28241F] hover:bg-[#F5EFE4] dark:hover:bg-[#332E27] text-[#1F1B16] dark:text-[#F5F1EA] text-xs sm:text-sm font-medium px-3.5 py-2 rounded-[10px] border border-[#857C70] dark:border-[#787065] transition-colors min-h-[44px] cursor-pointer btn-campus"
         >
           <LogIn className="w-4 h-4 text-[#4A443C] dark:text-[#CEC7BB]" aria-hidden="true" />
           <span>Sign In</span>
@@ -134,7 +147,7 @@ const FeedHeroBanner: React.FC<{
       <button
         type="button"
         onClick={onOpenReportModal}
-        className="inline-flex items-center gap-1.5 bg-[#0F6E6E] hover:bg-[#0C5656] text-white text-xs sm:text-sm font-semibold px-4 py-2 rounded-[10px] transition-colors min-h-[44px] cursor-pointer btn-campus shadow-xs"
+        className="hidden sm:inline-flex items-center gap-1.5 bg-[#0F6E6E] hover:bg-[#0C5656] text-white text-xs sm:text-sm font-semibold px-4 py-2 rounded-[10px] transition-colors min-h-[44px] cursor-pointer btn-campus shadow-xs"
       >
         <span>Post a Notice</span>
       </button>
@@ -236,6 +249,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
   onLoadAll,
   hasMoreItems = false,
   isLoadingMoreItems = false,
+  onDetailOpenChange,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedType, setSelectedType] = useState<'all' | ItemType>('all');
@@ -337,6 +351,13 @@ export const FeedView: React.FC<FeedViewProps> = ({
   }, [activeDetailItem]);
 
   const detailItemId = activeDetailItem?.id ?? null;
+
+  useEffect(() => {
+    onDetailOpenChange?.(Boolean(detailItemId));
+    return () => {
+      onDetailOpenChange?.(false);
+    };
+  }, [detailItemId, onDetailOpenChange]);
 
   useEffect(() => {
     const current = activeDetailItemRef.current;
@@ -547,7 +568,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
   ].some(Boolean);
 
   return (
-    <div className="space-y-5 sm:space-y-6">
+    <div className="space-y-3 sm:space-y-5">
       <FeedHeroBanner
         showSignIn={!currentUser}
         foundCount={foundCount}
@@ -654,7 +675,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
         {filteredItems.length === 0 ? (
           <FeedEmptyState selectedType={selectedType} onResetFilters={resetFilters} onOpenReportModal={onOpenReportModal} />
         ) : (
-          <div className="feed-grid grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="feed-grid grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
             {filteredItems.map((item, idx) => {
               const claimCtx = claimContextByItem.get(item.id) ?? EMPTY_ITEM_CLAIM_CONTEXT;
               return (

@@ -24,7 +24,7 @@ const CATEGORY_LABELS: ReadonlyMap<string, string> = new Map(
 const ITEM_STATUS_LABELS: Record<ItemStatus, string> = {
   open: 'Open',
   claim_requested: 'Claim Requested',
-  verified: 'Verified — Ready for Pickup',
+  verified: 'Verified, Ready for Pickup',
   returned: 'Returned',
   expired: 'Expired',
 };

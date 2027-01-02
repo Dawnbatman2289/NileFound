@@ -63,9 +63,9 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
       className="m-auto w-[calc(100%-1.5rem)] max-w-[460px] bg-transparent p-0 backdrop:bg-black/55"
     >
       <div className={`p-5 sm:p-6 shadow-xl ${ADMIN_CARD}`}>
-        <h1 id="delete-title" className="font-serif text-base font-bold">
+        <h2 id="delete-title" className="font-serif text-base font-bold">
           Delete this item?
-        </h1>
+        </h2>
         <p id="delete-desc" className="mt-2 text-sm text-[#4A443C] dark:text-[#CEC7BB] leading-relaxed">
           This permanently removes &ldquo;{pendingDelete.title}&rdquo; along with its claims, messages, and private records. This cannot be undone.
         </p>

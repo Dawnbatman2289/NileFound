@@ -184,83 +184,40 @@ export const FeedFiltersBar: React.FC<FeedFiltersBarProps> = ({
   return (
     <search
       aria-label="Search and filter campus notices"
-      className="block bg-white dark:bg-[#1E1C18] rounded-[12px] border border-[#C4BBAF] dark:border-[#3E3931] p-3.5 sm:p-4 space-y-3 shadow-[var(--shadow-card)]"
+      className="block bg-white dark:bg-[#1E1C18] rounded-[12px] border border-[#C4BBAF] dark:border-[#3E3931] p-3 sm:p-4 space-y-2.5 sm:space-y-3 shadow-[var(--shadow-card)]"
     >
       <div className="flex flex-col sm:flex-row gap-2.5">
-        <div className="relative flex-1 min-w-0">
-          <label htmlFor="feed-search-input" className="sr-only">Search notices</label>
-          <Search className="w-4 h-4 text-[#5C554C] dark:text-[#A8A095] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
-          <input
-            id="feed-search-input"
-            type="search"
-            value={searchTerm}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search item, tag (NF-…), brand, or building..."
-            autoComplete="off"
-            className="w-full text-base sm:text-sm pl-10 pr-16 py-2.5 rounded-[10px] border border-[#857C70] dark:border-[#787065] focus:border-[#0F6E6E] bg-[#FAF6EF]/60 dark:bg-[#141311] text-[#1F1B16] dark:text-[#F5F1EA] placeholder:text-[#5C554C] dark:placeholder:text-[#A8A095] transition-colors min-h-[44px]"
-          />
-          {!searchTerm && (
-            <kbd
-              aria-hidden="true"
-              className="hidden md:inline-flex items-center px-1.5 py-0.5 text-xs font-sans text-[#5C554C] dark:text-[#A8A095] bg-white dark:bg-[#1E1C18] border border-[#C4BBAF] dark:border-[#3E3931] rounded absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
-            >
-              /
-            </kbd>
-          )}
-          {searchTerm && (
-            <button
-              type="button"
-              onClick={() => onSearchChange('')}
-              className="absolute right-1 top-1/2 -translate-y-1/2 text-[#5C554C] dark:text-[#A8A095] hover:text-[#1F1B16] dark:hover:text-[#F5F1EA] p-2 min-h-[44px] min-w-[44px] flex items-center justify-center cursor-pointer"
-              aria-label="Clear search"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <div
-            role="group"
-            aria-label="Filter by notice type"
-            className="flex-1 sm:flex-none grid grid-cols-3 sm:flex bg-[#FAF6EF] dark:bg-[#141311] p-1 rounded-[10px] border border-[#857C70] dark:border-[#787065] gap-1"
-          >
-            <button
-              type="button"
-              aria-pressed={selectedType === 'all'}
-              onClick={() => runWithViewTransition(() => onTypeChange('all'))}
-              className={`px-2 sm:px-3 py-1.5 text-xs sm:text-sm font-medium rounded-[8px] transition-colors min-h-[40px] cursor-pointer text-center whitespace-nowrap ${
-                selectedType === 'all'
-                  ? 'bg-white dark:bg-[#1E1C18] text-[#1F1B16] dark:text-[#F5F1EA] border border-[#857C70] dark:border-[#787065] shadow-xs font-semibold'
-                  : 'text-[#4A443C] dark:text-[#CEC7BB] hover:text-[#1F1B16] dark:hover:text-[#F5F1EA]'
-              }`}
-            >
-              All ({displayableItems.length})
-            </button>
-            <button
-              type="button"
-              aria-pressed={selectedType === 'found'}
-              onClick={() => runWithViewTransition(() => onTypeChange('found'))}
-              className={`px-2 sm:px-3 py-1.5 text-xs sm:text-sm font-medium rounded-[8px] transition-colors min-h-[40px] cursor-pointer text-center whitespace-nowrap ${
-                selectedType === 'found'
-                  ? 'bg-[#2F7D4F] text-white shadow-xs font-semibold'
-                  : 'text-[#4A443C] dark:text-[#CEC7BB] hover:text-[#1F1B16] dark:hover:text-[#F5F1EA]'
-              }`}
-            >
-              Found ({foundCount})
-            </button>
-            <button
-              type="button"
-              aria-pressed={selectedType === 'lost'}
-              onClick={() => runWithViewTransition(() => onTypeChange('lost'))}
-              className={`px-2 sm:px-3 py-1.5 text-xs sm:text-sm font-medium rounded-[8px] transition-colors min-h-[40px] cursor-pointer text-center whitespace-nowrap ${
-                selectedType === 'lost'
-                  ? 'bg-[#E8A317] text-[#1F1B16] font-semibold shadow-xs'
-                  : 'text-[#4A443C] dark:text-[#CEC7BB] hover:text-[#1F1B16] dark:hover:text-[#F5F1EA]'
-              }`}
-            >
-              Lost ({lostCount})
-            </button>
+        <div className="flex items-center gap-2 flex-1 min-w-0">
+          <div className="relative flex-1 min-w-0">
+            <label htmlFor="feed-search-input" className="sr-only">Search notices</label>
+            <Search className="w-4 h-4 text-[#5C554C] dark:text-[#A8A095] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+            <input
+              id="feed-search-input"
+              type="search"
+              value={searchTerm}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder="Search items or places"
+              autoComplete="off"
+              className="w-full text-base sm:text-sm pl-9 pr-10 md:pr-14 py-2.5 rounded-[10px] border border-[#857C70] dark:border-[#787065] focus:border-[#0F6E6E] bg-[#FAF6EF]/60 dark:bg-[#141311] text-[#1F1B16] dark:text-[#F5F1EA] placeholder:text-[#5C554C] dark:placeholder:text-[#A8A095] transition-colors min-h-[44px]"
+            />
+            {!searchTerm && (
+              <kbd
+                aria-hidden="true"
+                className="hidden md:inline-flex items-center px-1.5 py-0.5 text-xs font-sans text-[#5C554C] dark:text-[#A8A095] bg-white dark:bg-[#1E1C18] border border-[#C4BBAF] dark:border-[#3E3931] rounded absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              >
+                /
+              </kbd>
+            )}
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => onSearchChange('')}
+                className="absolute right-0.5 top-1/2 -translate-y-1/2 text-[#5C554C] dark:text-[#A8A095] hover:text-[#1F1B16] dark:hover:text-[#F5F1EA] p-2 min-h-[44px] min-w-[44px] flex items-center justify-center cursor-pointer"
+                aria-label="Clear search"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
 
           <button
@@ -268,28 +225,79 @@ export const FeedFiltersBar: React.FC<FeedFiltersBarProps> = ({
             onClick={() => setMobileFiltersOpen((prev) => !prev)}
             aria-expanded={mobileFiltersOpen}
             aria-controls="feed-advanced-filters"
-            className="sm:hidden inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-[10px] border border-[#857C70] dark:border-[#787065] bg-[#FAF6EF] dark:bg-[#141311] text-xs font-semibold text-[#1F1B16] dark:text-[#F5F1EA] cursor-pointer shrink-0 btn-campus"
+            className={`sm:hidden inline-flex items-center justify-center gap-1.5 px-3 min-h-[44px] min-w-[44px] rounded-[10px] border text-xs font-semibold cursor-pointer shrink-0 transition-colors btn-campus ${
+              mobileFiltersOpen || activeAdvancedFilterCount > 0
+                ? 'border-[#0F6E6E]/60 bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[var(--color-accent-ink)]'
+                : 'border-[#857C70] dark:border-[#787065] bg-[#FAF6EF] dark:bg-[#141311] text-[#1F1B16] dark:text-[#F5F1EA]'
+            }`}
           >
-            <Filter className="w-3.5 h-3.5" />
+            <Filter className="w-4 h-4 shrink-0" />
             <span>Filters</span>
             {activeAdvancedFilterCount > 0 && (
-              <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#0F6E6E] text-white text-xs font-bold inline-flex items-center justify-center">
+              <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#0F6E6E] text-white text-xs font-bold inline-flex items-center justify-center tabular-nums">
                 {activeAdvancedFilterCount}
               </span>
             )}
           </button>
         </div>
+
+        <div
+          role="group"
+          aria-label="Filter by notice type"
+          className="w-full sm:w-auto grid grid-cols-3 sm:flex bg-[#FAF6EF] dark:bg-[#141311] p-1 rounded-[10px] border border-[#857C70] dark:border-[#787065] gap-1 shrink-0"
+        >
+          <button
+            type="button"
+            aria-pressed={selectedType === 'all'}
+            onClick={() => runWithViewTransition(() => onTypeChange('all'))}
+            className={`px-2 sm:px-3 py-1.5 text-xs sm:text-sm font-medium rounded-[8px] transition-colors min-h-[44px] sm:min-h-[40px] cursor-pointer text-center whitespace-nowrap tabular-nums ${
+              selectedType === 'all'
+                ? 'bg-white dark:bg-[#1E1C18] text-[#1F1B16] dark:text-[#F5F1EA] border border-[#857C70] dark:border-[#787065] shadow-xs font-semibold'
+                : 'text-[#4A443C] dark:text-[#CEC7BB] hover:text-[#1F1B16] dark:hover:text-[#F5F1EA]'
+            }`}
+          >
+            All ({displayableItems.length})
+          </button>
+          <button
+            type="button"
+            aria-pressed={selectedType === 'found'}
+            onClick={() => runWithViewTransition(() => onTypeChange('found'))}
+            className={`px-2 sm:px-3 py-1.5 text-xs sm:text-sm font-medium rounded-[8px] transition-colors min-h-[44px] sm:min-h-[40px] cursor-pointer text-center whitespace-nowrap tabular-nums ${
+              selectedType === 'found'
+                ? 'bg-[#2F7D4F] text-white shadow-xs font-semibold'
+                : 'text-[#4A443C] dark:text-[#CEC7BB] hover:text-[#1F1B16] dark:hover:text-[#F5F1EA]'
+            }`}
+          >
+            Found ({foundCount})
+          </button>
+          <button
+            type="button"
+            aria-pressed={selectedType === 'lost'}
+            onClick={() => runWithViewTransition(() => onTypeChange('lost'))}
+            className={`px-2 sm:px-3 py-1.5 text-xs sm:text-sm font-medium rounded-[8px] transition-colors min-h-[44px] sm:min-h-[40px] cursor-pointer text-center whitespace-nowrap tabular-nums ${
+              selectedType === 'lost'
+                ? 'bg-[#E8A317] text-[#1F1B16] font-semibold shadow-xs'
+                : 'text-[#4A443C] dark:text-[#CEC7BB] hover:text-[#1F1B16] dark:hover:text-[#F5F1EA]'
+            }`}
+          >
+            Lost ({lostCount})
+          </button>
+        </div>
       </div>
 
-      {/* Quick-tap filter pills */}
-      <div className="flex items-center gap-1.5 overflow-x-auto snap-x snap-proximity pb-0.5" role="group" aria-label="Quick filters">
+      {/* Quick-tap filter chips (edge-to-edge swipeable on mobile, 44px touch targets) */}
+      <div
+        className="flex items-center gap-1.5 overflow-x-auto no-scrollbar snap-x snap-proximity -mx-3 px-3 sm:mx-0 sm:px-0"
+        role="group"
+        aria-label="Quick filters"
+      >
         {quickPills.map((pill) => (
           <button
             key={pill.id}
             type="button"
             aria-pressed={pill.active}
             onClick={() => runWithViewTransition(pill.apply)}
-            className={`snap-start shrink-0 px-3 min-h-[38px] rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+            className={`snap-start shrink-0 inline-flex items-center justify-center px-3 min-h-[44px] min-w-[44px] rounded-[10px] text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${
               pill.active
                 ? 'bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[var(--color-accent-ink)] border-[#0F6E6E]/50 font-semibold'
                 : 'bg-[#FAF6EF] dark:bg-[#141311] text-[#4A443C] dark:text-[#CEC7BB] border-[#C4BBAF] dark:border-[#3E3931] hover:border-[#857C70]'
@@ -303,7 +311,7 @@ export const FeedFiltersBar: React.FC<FeedFiltersBarProps> = ({
           <button
             type="button"
             onClick={onSaveWatchlist}
-            className="snap-start shrink-0 ml-auto inline-flex items-center gap-1 px-3 min-h-[38px] rounded-full text-xs font-semibold border border-dashed border-[#0F6E6E]/50 text-[var(--color-accent-ink)] hover:bg-[#E7F3F3]/60 dark:hover:bg-[#0D2D2D]/60 cursor-pointer"
+            className="snap-start shrink-0 sm:ml-auto inline-flex items-center gap-1 px-3 min-h-[44px] rounded-[10px] text-xs font-semibold border border-dashed border-[#0F6E6E]/50 text-[var(--color-accent-ink)] hover:bg-[#E7F3F3]/60 dark:hover:bg-[#0D2D2D]/60 cursor-pointer whitespace-nowrap"
           >
             <BookmarkPlus className="w-3.5 h-3.5" />
             <span>Save Preset</span>
@@ -323,16 +331,16 @@ export const FeedFiltersBar: React.FC<FeedFiltersBarProps> = ({
             return (
               <span
                 key={preset.id}
-                className="inline-flex items-center rounded-full border border-[#C4BBAF] dark:border-[#3E3931] bg-[#FAF6EF] dark:bg-[#141311] overflow-hidden"
+                className="inline-flex items-center rounded-[10px] border border-[#C4BBAF] dark:border-[#3E3931] bg-[#FAF6EF] dark:bg-[#141311] overflow-hidden"
               >
                 <button
                   type="button"
                   onClick={() => runWithViewTransition(() => onApplyWatchlist?.(preset))}
-                  className="px-2.5 min-h-[34px] text-xs font-medium text-[#1F1B16] dark:text-[#F5F1EA] hover:text-[var(--color-accent-ink)] cursor-pointer inline-flex items-center gap-1.5"
+                  className="px-2.5 min-h-[44px] text-xs font-medium text-[#1F1B16] dark:text-[#F5F1EA] hover:text-[var(--color-accent-ink)] cursor-pointer inline-flex items-center gap-1.5"
                 >
                   <span>{preset.label}</span>
                   {newCount > 0 && (
-                    <span className="px-1.5 py-0.2 rounded-full bg-[#E8A317] text-[#1F1B16] font-bold">
+                    <span className="px-1.5 py-0.5 rounded-full bg-[#E8A317] text-[#1F1B16] font-bold tabular-nums">
                       +{newCount}
                     </span>
                   )}
@@ -342,9 +350,9 @@ export const FeedFiltersBar: React.FC<FeedFiltersBarProps> = ({
                     type="button"
                     aria-label={`Remove saved preset ${preset.label}`}
                     onClick={() => onRemoveWatchlist(preset.id)}
-                    className="pr-2 pl-1 min-h-[34px] text-[#5C554C] dark:text-[#A8A095] hover:text-[#9B1C1C] dark:hover:text-[#F87171] cursor-pointer"
+                    className="px-2.5 min-h-[44px] inline-flex items-center justify-center text-[#5C554C] dark:text-[#A8A095] hover:text-[#9B1C1C] dark:hover:text-[#F87171] cursor-pointer"
                   >
-                    <X className="w-3 h-3" />
+                    <X className="w-3.5 h-3.5" />
                   </button>
                 )}
               </span>

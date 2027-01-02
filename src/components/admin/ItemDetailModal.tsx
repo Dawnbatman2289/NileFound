@@ -354,9 +354,9 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                 {selectedItem.refCode}
               </span>
             )}
-            <h1 id="admin-item-modal-title" className="font-serif font-bold text-base truncate">
+            <h2 id="admin-item-modal-title" className="font-serif font-bold text-base truncate">
               {selectedItem.title}
-            </h1>
+            </h2>
           </div>
           <button
             type="button"
@@ -429,8 +429,8 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
           {isEditingMeta ? (
             <form onSubmit={(e) => void handleSaveMeta(e)} className="bg-[#FAF6EF] dark:bg-[#141311] border border-[#0F6E6E]/40 rounded-[10px] p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h2 className={`text-xs font-bold uppercase tracking-wide ${ADMIN_ACCENT_TEXT}`}>Edit Desk Item Metadata</h2>
-                <button type="button" onClick={() => setIsEditingMeta(false)} className="text-xs underline cursor-pointer">
+                <h3 className={`text-xs font-bold uppercase tracking-wide ${ADMIN_ACCENT_TEXT}`}>Edit Desk Item Metadata</h3>
+                <button type="button" onClick={() => setIsEditingMeta(false)} className="text-xs underline cursor-pointer min-h-[44px] px-2">
                   Cancel
                 </button>
               </div>
@@ -672,7 +672,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
 
           {/* Ownership Claims */}
           <div className="space-y-2.5">
-            <h2 className="font-serif font-bold text-sm">Ownership Claims ({itemClaims.length})</h2>
+            <h3 className="font-serif font-bold text-sm">Ownership Claims ({itemClaims.length})</h3>
             {itemClaims.length === 0 ? (
               <p className="text-[#5C554C] dark:text-[#A8A095] bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931] rounded-[10px] p-3.5">
                 No claims submitted for this item yet.

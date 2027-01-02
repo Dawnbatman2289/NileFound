@@ -211,10 +211,10 @@ export const DirectHandoverModal: React.FC<DirectHandoverModalProps> = ({
       <div className={`${ADMIN_CARD} overflow-hidden max-h-[92dvh] flex flex-col`}>
         <div className="bg-[#FAF6EF] dark:bg-[#141311] px-5 py-4 border-b border-[#C4BBAF] dark:border-[#3E3931] flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <h1 id="direct-handover-title" className="font-serif font-bold text-base flex items-center gap-2">
+            <h2 id="direct-handover-title" className="font-serif font-bold text-base flex items-center gap-2">
               <ShieldCheck className={`w-4 h-4 shrink-0 ${ADMIN_ACCENT_TEXT}`} />
               <span>Direct Desk Handover</span>
-            </h1>
+            </h2>
             <p id="direct-handover-desc" className="text-xs text-[#5C554C] dark:text-[#A8A095] mt-0.5 truncate">
               {item.refCode ? `${item.refCode} · ` : ''}{item.title} · {formatHoldingLocationLabel(item.holdingLocation)}
             </p>

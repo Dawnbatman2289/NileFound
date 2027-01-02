@@ -92,7 +92,7 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({ item, onClose, onS
     };
     dialog.addEventListener('close', handleClose);
     return () => dialog.removeEventListener('close', handleClose);
-  }, [onClose]);
+  }, [item, onClose]);
 
   if (!item) return null;
 
@@ -141,6 +141,12 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({ item, onClose, onS
       ref={dialogRef}
       aria-labelledby={titleId}
       aria-describedby={descId}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && !isSaving) {
+          e.preventDefault();
+          dialogRef.current?.close();
+        }
+      }}
       onPointerDown={(e) => {
         pointerDownOnBackdropRef.current = e.target === dialogRef.current;
       }}

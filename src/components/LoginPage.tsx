@@ -51,23 +51,23 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     /WhatsApp|FBAN|FBAV|Instagram|Line\/|Snapchat/i.test(navigator.userAgent || '');
 
   return (
-    <div className="max-w-xl mx-auto py-6 space-y-6">
+    <div className="max-w-xl mx-auto py-2 sm:py-6 space-y-5">
       {currentUser ? (
         <SignedInCard currentUser={currentUser} onNavigateToFeed={onNavigateToFeed} onSignOut={authState.handleSignOut} />
       ) : (
         <div className="bg-white dark:bg-[#1E1C18] rounded-[12px] border border-[#C4BBAF] dark:border-[#3E3931] shadow-[var(--shadow-card)] overflow-hidden">
-          <div className="bg-[#FAF6EF] dark:bg-[#141311] px-5 py-3.5 border-b border-[#C4BBAF] dark:border-[#3E3931] flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Shield className="w-4 h-4 text-[var(--color-accent-ink)]" />
-              <span className="font-medium text-sm text-[#1F1B16] dark:text-[#F5F1EA]">NileFound Campus Sign-In</span>
+          <div className="bg-[#FAF6EF] dark:bg-[#141311] px-4 sm:px-5 py-3 border-b border-[#C4BBAF] dark:border-[#3E3931] flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Shield className="w-4 h-4 text-[var(--color-accent-ink)] shrink-0" />
+              <span className="font-medium text-sm text-[#1F1B16] dark:text-[#F5F1EA] truncate">NileFound Campus Sign-In</span>
             </div>
-            <span className="text-xs bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[var(--color-accent-ink)] border border-[#0F6E6E]/20 font-sans font-medium px-2 py-0.5 rounded-[10px]">
+            <span className="hidden sm:inline-block shrink-0 text-xs bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[var(--color-accent-ink)] border border-[#0F6E6E]/20 font-sans font-medium px-2 py-0.5 rounded-[8px]">
               Nile University Account
             </span>
           </div>
 
-          <div className="p-6 sm:p-8 space-y-6">
-            <div className="flex flex-col sm:flex-row items-center sm:items-start gap-3.5 text-center sm:text-left">
+          <div className="p-4 sm:p-8 space-y-5 sm:space-y-6">
+            <div className="flex items-start gap-3.5 text-left">
               <CampusShieldGraphic />
               <div className="space-y-1.5 min-w-0">
                 <h1 className="font-serif text-lg sm:text-xl font-bold text-[#1F1B16] dark:text-[#F5F1EA] tracking-tight">
@@ -184,7 +184,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                         : 'text-[#5C554C] dark:text-[#A8A095]'
                     }`}
                   >
-                    If Google sign-in is blocked inside WhatsApp or another in-app browser, open this link in Chrome or Safari — or use email sign-in above.
+                    If Google sign-in is blocked inside WhatsApp or another in-app browser, open this link in Chrome or Safari, or use email sign-in above.
                   </p>
                 </div>
 

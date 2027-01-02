@@ -182,7 +182,7 @@ export const AuditLogTab: React.FC<AuditLogTabProps> = ({
         <div className="space-y-0.5">
           <div className="flex items-center gap-2">
             <ShieldCheck className={`w-4 h-4 ${ADMIN_ACCENT_TEXT}`} />
-            <h3 className="font-serif font-bold text-base">Immutable Campus Audit Log</h3>
+            <h2 className="font-serif font-bold text-base">Immutable Campus Audit Log</h2>
           </div>
           <p className="text-xs text-[#5C554C] dark:text-[#A8A095]">
             Server-filtered append-only ledger covering intake, edits, custody, handovers, claims, expiry, deletions{isAdmin ? ', and role changes' : ''}.
@@ -229,7 +229,7 @@ export const AuditLogTab: React.FC<AuditLogTabProps> = ({
             type="button"
             aria-pressed={filter === opt.id}
             onClick={() => setFilter(opt.id)}
-            className={`px-3 py-2 min-h-[40px] rounded-[10px] text-xs font-semibold border transition-colors cursor-pointer ${
+            className={`px-3 py-2 min-h-[44px] min-w-[44px] rounded-[10px] text-xs font-semibold border transition-colors cursor-pointer ${
               filter === opt.id
                 ? 'bg-[#0F6E6E] text-white border-[#0F6E6E]'
                 : 'bg-white dark:bg-[#1E1C18] text-[#4A443C] dark:text-[#CEC7BB] border-[#C4BBAF] dark:border-[#3E3931]'

@@ -95,14 +95,14 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
     <div className="space-y-5">
       <div className={`${ADMIN_CARD} p-5 flex flex-wrap items-center justify-between gap-3`}>
         <div className="space-y-0.5">
-          <h3 className="font-serif font-bold text-base flex items-center gap-2">
+          <h2 className="font-serif font-bold text-base flex items-center gap-2">
             <BarChart3 className={`w-4 h-4 ${ADMIN_ACCENT_TEXT}`} />
             <span>Campus Desk Analytics</span>
-          </h3>
+          </h2>
           <p className="text-xs text-[#5C554C] dark:text-[#A8A095]">
             {hasMoreItems
               ? `Category, hotspot, and aging charts reflect ${items.length} loaded notices (Load more in Inventory for deeper trends).`
-              : `Computed locally from ${items.length} loaded campus notices — zero extra cloud cost.`}
+              : `Computed locally from ${items.length} loaded campus notices, with zero extra cloud cost.`}
           </p>
         </div>
       </div>
@@ -154,9 +154,9 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Return Rate by Category */}
         <section className={`${ADMIN_CARD} p-5 space-y-3.5`} aria-labelledby="analytics-cat-title">
-          <h4 id="analytics-cat-title" className="font-serif font-bold text-sm">
+          <h3 id="analytics-cat-title" className="font-serif font-bold text-sm">
             Return Rate by Category
-          </h4>
+          </h3>
           {analytics.categoryStats.length === 0 ? (
             <p className="text-sm text-[#5C554C] dark:text-[#A8A095]">No found items logged yet to calculate category rates.</p>
           ) : (
@@ -187,10 +187,10 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
 
         {/* Top Campus Loss Hotspots */}
         <section className={`${ADMIN_CARD} p-5 space-y-3.5`} aria-labelledby="analytics-hotspot-title">
-          <h4 id="analytics-hotspot-title" className="font-serif font-bold text-sm flex items-center gap-1.5">
+          <h3 id="analytics-hotspot-title" className="font-serif font-bold text-sm flex items-center gap-1.5">
             <MapPin className={`w-4 h-4 ${ADMIN_ACCENT_TEXT}`} />
             <span>Top Campus Hotspots (Alias-Merged)</span>
-          </h4>
+          </h3>
           {analytics.buildingHotspots.length === 0 ? (
             <p className="text-sm text-[#5C554C] dark:text-[#A8A095]">No campus location records loaded yet.</p>
           ) : (
@@ -226,9 +226,9 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Unclaimed Aging Buckets */}
         <section className={`${ADMIN_CARD} p-5 space-y-3.5`} aria-labelledby="analytics-aging-title">
-          <h4 id="analytics-aging-title" className="font-serif font-bold text-sm">
+          <h3 id="analytics-aging-title" className="font-serif font-bold text-sm">
             Unclaimed Found-Item Aging Buckets
-          </h4>
+          </h3>
           <ul className="space-y-3">
             {agingBuckets.map((bucket) => (
               <li key={bucket.label} className="space-y-1">
@@ -258,9 +258,9 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
         {/* WhatsApp-ready Shift Handover Summary */}
         <section className={`${ADMIN_CARD} p-5 space-y-3`} aria-labelledby="shift-handover-title">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <h4 id="shift-handover-title" className="font-serif font-bold text-sm">
+            <h3 id="shift-handover-title" className="font-serif font-bold text-sm">
               Shift Handover Summary (Zero PII)
-            </h4>
+            </h3>
             <span className="text-xs px-2 py-0.5 rounded-full bg-[#EDF7F1] dark:bg-[#0E2417] text-[#1B5633] dark:text-[#75CE9A] font-medium">
               WhatsApp-ready
             </span>

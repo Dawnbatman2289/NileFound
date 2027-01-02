@@ -81,9 +81,9 @@ export const CampusInfoCard: React.FC<CampusInfoCardProps> = ({
       >
         <div className="flex items-center gap-2">
           <Building2 className="w-4 h-4 text-[var(--color-accent-ink)] shrink-0" />
-          <h3 className="font-serif font-bold text-sm text-[#1F1B16] dark:text-[#F5F1EA]">
+          <h2 className="font-serif font-bold text-sm text-[#1F1B16] dark:text-[#F5F1EA]">
             Campus Desks &amp; Pickup Checklist
-          </h3>
+          </h2>
         </div>
         <CampusInfoBody compact={compact} />
       </section>
@@ -142,7 +142,7 @@ export const CampusInfoModal: React.FC<CampusInfoModalProps> = ({ isOpen, onClos
     };
     dialog.addEventListener('close', handleClose);
     return () => dialog.removeEventListener('close', handleClose);
-  }, []);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -151,6 +151,12 @@ export const CampusInfoModal: React.FC<CampusInfoModalProps> = ({ isOpen, onClos
       ref={dialogRef}
       aria-labelledby={titleId}
       aria-describedby={descId}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          dialogRef.current?.close();
+        }
+      }}
       onPointerDown={(e) => {
         pointerDownOnBackdropRef.current = e.target === dialogRef.current;
       }}

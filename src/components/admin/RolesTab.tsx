@@ -16,6 +16,7 @@ interface RolesTabProps {
   currentUserEmail?: string;
   isAdmin: boolean;
   isMasterOwner: boolean;
+  isDemoMode?: boolean;
   onSuccessNotice: (msg: string) => void;
   onErrorNotice: (msg: string) => void;
 }
@@ -37,13 +38,14 @@ export const RolesTab: React.FC<RolesTabProps> = ({
   currentUserId,
   isAdmin,
   isMasterOwner,
+  isDemoMode = false,
   onSuccessNotice,
   onErrorNotice,
 }) => {
   const [roleRecords, setRoleRecords] = useState<UserRoleRecord[]>([]);
   const [cursors, setCursors] = useState<RoleCursors>({});
   const [hasMoreRoles, setHasMoreRoles] = useState(false);
-  const [isLoadingRoles, setIsLoadingRoles] = useState(true);
+  const [isLoadingRoles, setIsLoadingRoles] = useState(!isDemoMode);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [rolesError, setRolesError] = useState<string | null>(null);
   const [newTargetEmail, setNewTargetEmail] = useState('');
@@ -54,6 +56,14 @@ export const RolesTab: React.FC<RolesTabProps> = ({
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
 
   const loadRoles = useCallback(async () => {
+    if (isDemoMode) {
+      setRoleRecords([]);
+      setCursors({});
+      setHasMoreRoles(false);
+      setRolesError(null);
+      setIsLoadingRoles(false);
+      return;
+    }
     setIsLoadingRoles(true);
     setRolesError(null);
     setConfirmRemoveKey(null);
@@ -67,12 +77,12 @@ export const RolesTab: React.FC<RolesTabProps> = ({
     } finally {
       setIsLoadingRoles(false);
     }
-  }, [isMasterOwner]);
+  }, [isDemoMode, isMasterOwner]);
 
   useEffect(() => {
-    if (isAdmin) void loadRoles();
+    if (isAdmin && !isDemoMode) void loadRoles();
     else setIsLoadingRoles(false);
-  }, [isAdmin, loadRoles]);
+  }, [isAdmin, isDemoMode, loadRoles]);
 
   const filteredRecords = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -150,7 +160,7 @@ export const RolesTab: React.FC<RolesTabProps> = ({
       {isMasterOwner ? (
         <div className={`${ADMIN_CARD} p-6 space-y-4`}>
           <div>
-            <h3 className="font-serif font-bold text-base">Add Staff, Security, or Admin Access</h3>
+            <h2 className="font-serif font-bold text-base">Add Staff, Security, or Admin Access</h2>
             <p className="text-sm text-[#4A443C] dark:text-[#CEC7BB] mt-1 leading-relaxed">
               Enter their @nileuniversity.edu.ng email. Access binds to their verified login automatically.
             </p>
@@ -220,10 +230,15 @@ export const RolesTab: React.FC<RolesTabProps> = ({
         <div className="p-5 border-b border-[#C4BBAF] dark:border-[#3E3931] space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h4 className="font-serif font-bold text-sm">Active System Roles</h4>
+              <h2 className="font-serif font-bold text-sm">Active System Roles</h2>
               <p className="text-xs text-[#5C554C] dark:text-[#A8A095] mt-0.5">Admins, security officers, and pending invites</p>
             </div>
-            <button type="button" onClick={() => void loadRoles()} className={`text-sm ${ADMIN_ACCENT_TEXT} font-semibold hover:underline flex items-center gap-1.5 min-h-[44px] px-3 cursor-pointer`}>
+            <button
+              type="button"
+              disabled={isDemoMode || isLoadingRoles}
+              onClick={() => void loadRoles()}
+              className={`text-sm ${ADMIN_ACCENT_TEXT} font-semibold hover:underline flex items-center gap-1.5 min-h-[44px] px-3 cursor-pointer disabled:opacity-50`}
+            >
               <RefreshCw className={`w-4 h-4 ${isLoadingRoles ? 'animate-spin' : ''}`} />
               <span>Refresh</span>
             </button>
@@ -290,6 +305,10 @@ export const RolesTab: React.FC<RolesTabProps> = ({
                 </div>
               ))}
               <span className="sr-only">Loading staff roles</span>
+            </div>
+          ) : isDemoMode ? (
+            <div className="p-6 text-center text-[#5C554C] dark:text-[#A8A095]">
+              Staff role records are managed live in Firestore outside Test Mode.
             </div>
           ) : filteredRecords.length === 0 ? (
             <div className="p-6 text-center text-[#5C554C] dark:text-[#A8A095]">

@@ -105,7 +105,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     };
     dialog.addEventListener('close', handleClose);
     return () => dialog.removeEventListener('close', handleClose);
-  }, []);
+  }, [isOpen]);
 
   const actions = useMemo<CommandAction[]>(() => {
     const list: CommandAction[] = [
@@ -274,6 +274,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          dialogRef.current?.close();
+        }
+      }}
       onPointerDown={(e) => {
         pointerDownOnBackdropRef.current = e.target === dialogRef.current;
       }}
@@ -286,13 +292,17 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     >
       <div onClick={(e) => e.stopPropagation()} className="flex flex-col max-h-[75dvh]">
         <h2 id={titleId} className="sr-only">Quick jump command palette</h2>
-        <div className="flex items-center gap-2 px-3.5 py-2.5 border-b border-[#C4BBAF] dark:border-[#3E3931] bg-[#FAF6EF] dark:bg-[#141311]">
+        <div className="flex items-center gap-2 px-3.5 py-2.5 border-b border-[#C4BBAF] dark:border-[#3E3931] bg-[#FAF6EF] dark:bg-[#141311] focus-within:ring-2 focus-within:ring-inset focus-within:ring-[#0F6E6E] dark:focus-within:ring-[#3BB5B5]">
           <Search className="w-4 h-4 text-[#5C554C] dark:text-[#A8A095] shrink-0" />
           <label htmlFor="command-palette-input" className="sr-only">Jump to page or action</label>
           <input
             ref={inputRef}
             id="command-palette-input"
             type="text"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="command-palette-listbox"
+            aria-activedescendant={filtered[safeActiveIndex] ? `cmd-opt-${filtered[safeActiveIndex].id}` : undefined}
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -320,13 +330,18 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             type="button"
             onClick={() => dialogRef.current?.close()}
             aria-label="Close quick jump"
-            className="p-2 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-[8px] text-[#5C554C] dark:text-[#A8A095] hover:text-[#1F1B16] dark:hover:text-[#F5F1EA] cursor-pointer"
+            className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[8px] text-[#5C554C] dark:text-[#A8A095] hover:text-[#1F1B16] dark:hover:text-[#F5F1EA] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-2 space-y-0.5" role="listbox" aria-label="Quick actions">
+        <div
+          id="command-palette-listbox"
+          className="flex-1 overflow-y-auto p-2 space-y-0.5"
+          role="listbox"
+          aria-label="Quick actions"
+        >
           {filtered.length === 0 ? (
             <p className="py-8 px-4 text-center text-sm text-[#5C554C] dark:text-[#A8A095]">
               No matching commands for &ldquo;{query}&rdquo;.
@@ -337,6 +352,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               return (
                 <button
                   key={action.id}
+                  id={`cmd-opt-${action.id}`}
                   type="button"
                   role="option"
                   aria-selected={isSelected}

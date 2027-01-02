@@ -224,10 +224,10 @@ export const Navbar: React.FC<NavbarProps> = ({
               NileFound
             </span>
           </button>
-          <span className="hidden md:inline bg-[#F5EFE4] dark:bg-[#28241F] text-[#4A443C] dark:text-[#CEC7BB] border border-[#857C70] dark:border-[#787065] text-xs font-sans font-medium px-2 py-0.5 rounded-[10px] tracking-wide whitespace-nowrap">
+          <span className="hidden lg:inline bg-[#F5EFE4] dark:bg-[#28241F] text-[#4A443C] dark:text-[#CEC7BB] border border-[#857C70] dark:border-[#787065] text-xs font-sans font-medium px-2 py-0.5 rounded-[10px] tracking-wide whitespace-nowrap">
             Campus Board
           </span>
-          <span className="hidden xl:inline text-sm text-[#5C554C] dark:text-[#A8A095] border-l border-[#C4BBAF] dark:border-[#3E3931] pl-3 whitespace-nowrap">
+          <span className="hidden 2xl:inline text-sm text-[#5C554C] dark:text-[#A8A095] border-l border-[#C4BBAF] dark:border-[#3E3931] pl-3 whitespace-nowrap">
             Nile University of Nigeria
           </span>
         </div>
@@ -242,7 +242,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               title="Quick jump (Ctrl/Cmd+K)"
             >
               <Search className="w-3.5 h-3.5" />
-              <span className="hidden lg:inline">Quick jump</span>
+              <span className="hidden xl:inline">Quick jump</span>
               <kbd className="font-sans text-xs px-1.5 py-0.5 rounded bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931]">
                 ⌘K
               </kbd>
@@ -337,23 +337,18 @@ export const Navbar: React.FC<NavbarProps> = ({
             title="Saves mobile data by hiding photos"
           >
             <Zap className="w-4 h-4 text-[var(--color-accent-ink)] shrink-0" />
-            <span className="hidden xl:inline">Low-Data:</span>
+            <span className="hidden 2xl:inline">Low-Data:</span>
             <span>{lowDataMode ? 'ON' : 'OFF'}</span>
           </button>
 
-          <div className="hidden lg:flex items-center text-sm text-[#5C554C] dark:text-[#A8A095]">
-            {isOnline ? (
-              <span className="flex items-center gap-1.5 text-[#4A443C] dark:text-[#CEC7BB]" title="Connected to campus network">
-                <span className="w-2 h-2 rounded-full bg-[#2F7D4F]" />
-                <span>Online</span>
-              </span>
-            ) : (
-              <span className="flex items-center gap-1 text-[#7A5000] dark:text-[#F9CF7C] font-medium" title="Offline - drafts saved locally">
+          {!isOnline && (
+            <div className="hidden sm:flex items-center text-sm">
+              <span className="flex items-center gap-1 text-[#7A5000] dark:text-[#F9CF7C] font-medium" title="Offline. Drafts saved locally.">
                 <WifiOff className="w-4 h-4" />
                 <span>Offline</span>
               </span>
-            )}
-          </div>
+            </div>
+          )}
 
           {!currentUser ? (
             <button
@@ -371,15 +366,15 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={() => runWithViewTransition(() => setActiveTab(canAccessAdmin ? 'admin' : 'activity'))}
                 className="flex items-center gap-2 bg-white dark:bg-[#1E1C18] hover:bg-[#F5EFE4] dark:hover:bg-[#28241F] text-[#1F1B16] dark:text-[#F5F1EA] px-2 sm:px-3 py-1.5 rounded-[10px] text-sm font-medium border border-[#857C70] dark:border-[#787065] transition-colors min-h-[44px] min-w-[44px] justify-center cursor-pointer btn-campus"
                 title={canAccessAdmin ? 'Open Operations Desk' : 'View My Activity'}
-                aria-label={canAccessAdmin ? `Account ${currentUser.name} — Open Operations Desk` : `Account ${currentUser.name} — View My Activity`}
+                aria-label={canAccessAdmin ? `Account ${currentUser.name}: Open Operations Desk` : `Account ${currentUser.name}: View My Activity`}
               >
                 <span className="w-6 h-6 rounded-full bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[var(--color-accent-ink)] font-bold flex items-center justify-center text-xs border border-[#0F6E6E]/25">
                   {currentUser.name.charAt(0).toUpperCase()}
                 </span>
-                <span className="max-w-[96px] truncate hidden md:inline">{currentUser.name}</span>
+                <span className="max-w-[96px] truncate hidden lg:inline">{currentUser.name}</span>
                 {(isAdmin || isSecurity || currentUser.role === 'staff') && (
                   <span
-                    className={`text-xs font-bold px-1.5 py-0.5 rounded-[10px] border hidden md:inline ${
+                    className={`text-xs font-bold px-1.5 py-0.5 rounded-[10px] border hidden lg:inline ${
                       currentUser.role === 'staff'
                         ? 'bg-[#FEF7E9] dark:bg-[#2B210A] text-[#7A5000] dark:text-[#F9CF7C] border-[#E8A317]/35'
                         : 'bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[var(--color-accent-ink)] border-[#0F6E6E]/30'
@@ -394,12 +389,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <button
                   type="button"
                   onClick={onLogout}
-                  className="hidden sm:flex items-center gap-1.5 bg-white dark:bg-[#1E1C18] hover:bg-[#FDF2F2] dark:hover:bg-[#2B0E0E] text-[#4A443C] hover:text-[#9B1C1C] dark:text-[#CEC7BB] dark:hover:text-[#F87171] px-2.5 lg:px-3 py-2 rounded-[10px] text-sm font-medium border border-[#857C70] dark:border-[#787065] hover:border-[#F87171]/50 transition-colors min-h-[44px] min-w-[44px] justify-center cursor-pointer btn-campus"
+                  className="hidden sm:flex items-center gap-1.5 bg-white dark:bg-[#1E1C18] hover:bg-[#FDF2F2] dark:hover:bg-[#2B0E0E] text-[#4A443C] hover:text-[#9B1C1C] dark:text-[#CEC7BB] dark:hover:text-[#F87171] px-2.5 py-2 rounded-[10px] text-sm font-medium border border-[#857C70] dark:border-[#787065] hover:border-[#F87171]/50 transition-colors min-h-[44px] min-w-[44px] justify-center cursor-pointer btn-campus"
                   title="Sign out of your account"
                   aria-label="Log Out"
                 >
                   <LogOut className="w-4 h-4" />
-                  <span className="hidden lg:inline">Log Out</span>
+                  <span className="hidden 2xl:inline">Log Out</span>
                 </button>
               )}
             </div>
@@ -431,7 +426,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 {!isOnline && (
                   <div className="px-2.5 py-1.5 rounded-[8px] bg-[#FEF7E9] dark:bg-[#2B210A] text-[#7A5000] dark:text-[#F9CF7C] text-xs font-medium flex items-center gap-2">
                     <WifiOff className="w-3.5 h-3.5 shrink-0" />
-                    <span>Offline — drafts saved locally</span>
+                    <span>Offline. Drafts saved locally.</span>
                   </div>
                 )}
 
@@ -444,7 +439,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         type="button"
                         aria-pressed={themeMode === opt.mode}
                         onClick={() => applyTheme(opt.mode)}
-                        className={`min-h-[40px] rounded-[8px] text-xs font-medium flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
+                        className={`min-h-[44px] rounded-[8px] text-xs font-medium flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
                           themeMode === opt.mode
                             ? 'bg-white dark:bg-[#1E1C18] text-[var(--color-accent-ink)] border border-[#0F6E6E]/40 font-semibold'
                             : 'text-[#4A443C] dark:text-[#CEC7BB]'
@@ -559,20 +554,22 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       </div>
 
-      {/* Single compact primary nav row (44px) */}
-      <nav aria-label="Primary navigation" className="max-w-7xl mx-auto px-3 sm:px-4 h-11 flex gap-4 sm:gap-5 overflow-x-auto text-sm border-t border-[#C4BBAF]/80 dark:border-[#3E3931]">
+      {/* Single compact primary nav row (44px) that fits all tabs without clipping on 360px */}
+      <nav aria-label="Primary navigation" className="max-w-7xl mx-auto px-3 sm:px-4 h-11 flex items-center gap-3 sm:gap-5 overflow-x-auto no-scrollbar text-sm border-t border-[#C4BBAF]/80 dark:border-[#3E3931]">
         <button
           type="button"
           onClick={() => runWithViewTransition(() => setActiveTab('feed'))}
           aria-current={activeTab === 'feed' ? 'page' : undefined}
-          className={`relative flex items-center gap-1.5 font-medium whitespace-nowrap transition-colors min-h-[44px] cursor-pointer ${
+          className={`relative flex items-center gap-1.5 font-medium whitespace-nowrap transition-colors min-h-[44px] cursor-pointer shrink-0 ${
             activeTab === 'feed'
               ? 'text-[var(--color-accent-ink)] font-bold'
               : 'text-[#4A443C] dark:text-[#CEC7BB] hover:text-[#1F1B16] dark:hover:text-[#F5F1EA]'
           }`}
         >
           <Search className="w-4 h-4 shrink-0" />
-          <span>Campus Feed</span>
+          <span>
+            <span className="hidden sm:inline">Campus </span>Feed
+          </span>
           {activeTab === 'feed' && (
             <span aria-hidden="true" className="nav-active-indicator absolute inset-x-0 bottom-0 h-[2.5px] rounded-full bg-[#0F6E6E] dark:bg-[#3BB5B5]" />
           )}
@@ -583,14 +580,16 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             onClick={() => runWithViewTransition(() => setActiveTab('activity'))}
             aria-current={activeTab === 'activity' ? 'page' : undefined}
-            className={`relative flex items-center gap-1.5 font-medium whitespace-nowrap transition-colors min-h-[44px] cursor-pointer ${
+            className={`relative flex items-center gap-1.5 font-medium whitespace-nowrap transition-colors min-h-[44px] cursor-pointer shrink-0 ${
               activeTab === 'activity'
                 ? 'text-[var(--color-accent-ink)] font-bold'
                 : 'text-[#4A443C] dark:text-[#CEC7BB] hover:text-[#1F1B16] dark:hover:text-[#F5F1EA]'
             }`}
           >
             <ClipboardList className="w-4 h-4 shrink-0" />
-            <span>My Activity</span>
+            <span>
+              <span className="hidden sm:inline">My </span>Activity
+            </span>
             {activeTab === 'activity' && (
               <span aria-hidden="true" className="nav-active-indicator absolute inset-x-0 bottom-0 h-[2.5px] rounded-full bg-[#0F6E6E] dark:bg-[#3BB5B5]" />
             )}
@@ -602,16 +601,18 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             onClick={() => runWithViewTransition(() => setActiveTab('admin'))}
             aria-current={activeTab === 'admin' ? 'page' : undefined}
-            className={`relative flex items-center gap-1.5 font-medium whitespace-nowrap transition-colors min-h-[44px] cursor-pointer ${
+            className={`relative flex items-center gap-1.5 font-medium whitespace-nowrap transition-colors min-h-[44px] cursor-pointer shrink-0 ${
               activeTab === 'admin'
                 ? 'text-[var(--color-accent-ink)] font-bold'
                 : 'text-[#4A443C] dark:text-[#CEC7BB] hover:text-[#1F1B16] dark:hover:text-[#F5F1EA]'
             }`}
           >
             <KeyRound className="w-4 h-4 text-[var(--color-accent-ink)] shrink-0" />
-            <span>Operations Desk</span>
+            <span>
+              <span className="hidden sm:inline">Operations </span>Desk
+            </span>
             {pendingClaimsCount > 0 && (
-              <span className="bg-[#E8A317] text-[#1F1B16] font-sans text-xs px-2 py-0.5 rounded-full font-bold ml-0.5">
+              <span className="bg-[#E8A317] text-[#1F1B16] font-sans text-xs px-1.5 py-0.5 rounded-full font-bold tabular-nums">
                 {pendingClaimsCount}
               </span>
             )}

@@ -490,7 +490,7 @@ export const ItemCardAction: React.FC<{
       disabled={isReturned || item.status === 'expired'}
       className="w-full text-center py-2 px-3 text-sm text-[#7A5000] dark:text-[#F9CF7C] bg-[#FEF7E9] dark:bg-[#2B210A] hover:bg-[#FCEEC9] dark:hover:bg-[#3A2B0D] rounded-[10px] border border-[#E8A317]/40 min-h-[44px] flex items-center justify-center font-semibold cursor-pointer disabled:opacity-60 transition-colors"
     >
-      {isReturned ? 'Item Returned' : 'I Found This — Post Match'}
+      {isReturned ? 'Item Returned' : 'I Found This (Post Match)'}
     </button>
   );
 };

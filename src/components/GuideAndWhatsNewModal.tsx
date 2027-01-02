@@ -79,7 +79,7 @@ export const GuideAndWhatsNewModal: React.FC<GuideAndWhatsNewModalProps> = ({
     };
     dialog.addEventListener('close', handleClose);
     return () => dialog.removeEventListener('close', handleClose);
-  }, []);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -99,6 +99,12 @@ export const GuideAndWhatsNewModal: React.FC<GuideAndWhatsNewModalProps> = ({
       ref={dialogRef}
       aria-labelledby={titleId}
       aria-describedby={descId}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          dialogRef.current?.close();
+        }
+      }}
       onPointerDown={(e) => {
         pointerDownOnBackdropRef.current = e.target === dialogRef.current;
       }}
@@ -142,8 +148,9 @@ export const GuideAndWhatsNewModal: React.FC<GuideAndWhatsNewModalProps> = ({
               type="button"
               role="tab"
               id="guide-tab-onboarding"
-              aria-controls="guide-panel-onboarding"
+              aria-controls={activeTab === 'onboarding' ? 'guide-panel-onboarding' : undefined}
               aria-selected={activeTab === 'onboarding'}
+              tabIndex={activeTab === 'onboarding' ? 0 : -1}
               onClick={() => setActiveTab('onboarding')}
               className={`relative inline-flex items-center gap-1.5 py-2.5 min-h-[44px] text-sm font-medium cursor-pointer ${
                 activeTab === 'onboarding'
@@ -158,8 +165,9 @@ export const GuideAndWhatsNewModal: React.FC<GuideAndWhatsNewModalProps> = ({
               type="button"
               role="tab"
               id="guide-tab-whats-new"
-              aria-controls="guide-panel-whats-new"
+              aria-controls={activeTab === 'whats_new' ? 'guide-panel-whats-new' : undefined}
               aria-selected={activeTab === 'whats_new'}
+              tabIndex={activeTab === 'whats_new' ? 0 : -1}
               onClick={() => setActiveTab('whats_new')}
               className={`relative inline-flex items-center gap-1.5 py-2.5 min-h-[44px] text-sm font-medium cursor-pointer ${
                 activeTab === 'whats_new'

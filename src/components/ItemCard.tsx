@@ -128,32 +128,40 @@ export const ItemCard: React.FC<ItemCardProps> = memo(({
           onSelectDetail={onSelectDetail}
         />
 
-        <div className="p-4 space-y-2.5">
-          {/* Category, recency, refCode & possible match metadata */}
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[#C4BBAF] dark:border-[#3E3931] bg-[#FAF6EF] dark:bg-[#141311] text-[#4A443C] dark:text-[#CEC7BB] font-medium">
-              <CategoryIcon category={item.category} className="w-3.5 h-3.5 text-[var(--color-accent-ink)]" />
+        <div className="p-3.5 sm:p-4 space-y-2.5">
+          {/* Unboxed scannable metadata row (category, recency, refCode) */}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#5C554C] dark:text-[#A8A095]">
+            <span className="inline-flex items-center gap-1 text-[#4A443C] dark:text-[#CEC7BB] font-medium">
+              <CategoryIcon category={item.category} className="w-3.5 h-3.5 text-[var(--color-accent-ink)] shrink-0" />
               <span>{formatCategoryLabel(item.category)}</span>
             </span>
 
-            {isToday && item.status === 'open' ? (
-              <span
-                className={`px-2 py-0.5 rounded-full font-semibold ${
-                  isFound
-                    ? 'bg-[#EDF7F1] dark:bg-[#0E2417] text-[#1B5633] dark:text-[#75CE9A]'
-                    : 'bg-[#FEF7E9] dark:bg-[#2B210A] text-[#7A5000] dark:text-[#F9CF7C]'
-                }`}
-              >
-                {isFound ? 'Found today' : 'Posted today'}
-              </span>
-            ) : relativeRecency ? (
-              <span className="text-[#5C554C] dark:text-[#A8A095] px-1">{relativeRecency}</span>
+            {(isToday && item.status === 'open') || relativeRecency ? (
+              <>
+                <span aria-hidden="true">·</span>
+                {isToday && item.status === 'open' ? (
+                  <span
+                    className={`font-semibold ${
+                      isFound
+                        ? 'text-[#1B5633] dark:text-[#75CE9A]'
+                        : 'text-[#7A5000] dark:text-[#F9CF7C]'
+                    }`}
+                  >
+                    {isFound ? 'Found today' : 'Posted today'}
+                  </span>
+                ) : (
+                  <span>{relativeRecency}</span>
+                )}
+              </>
             ) : null}
 
             {item.refCode && (
-              <span className="font-mono px-2 py-0.5 rounded-full bg-[#F5EFE4] dark:bg-[#28241F] text-[#4A443C] dark:text-[#CEC7BB] border border-[#C4BBAF]/70 dark:border-[#3E3931]">
-                {item.refCode}
-              </span>
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono text-[#4A443C] dark:text-[#CEC7BB]">
+                  {item.refCode}
+                </span>
+              </>
             )}
           </div>
 
@@ -162,7 +170,7 @@ export const ItemCard: React.FC<ItemCardProps> = memo(({
               <button
                 type="button"
                 onClick={() => onSelectDetail(item)}
-                className="text-left hover:text-[var(--color-accent-ink)] transition-colors cursor-pointer"
+                className="flex items-center w-full text-left min-h-[44px] py-1 -my-1.5 hover:text-[var(--color-accent-ink)] transition-colors cursor-pointer"
               >
                 {displayTitle}
               </button>
@@ -177,7 +185,7 @@ export const ItemCard: React.FC<ItemCardProps> = memo(({
             )}
           </div>
 
-          <div className="space-y-1 text-sm text-[#5C554C] dark:text-[#A8A095] pt-2 border-t border-[#C4BBAF]/80 dark:border-[#3E3931]">
+          <div className="space-y-1 text-sm text-[#5C554C] dark:text-[#A8A095] pt-2 border-t border-[#C4BBAF]/70 dark:border-[#3E3931]">
             <div className="flex items-center gap-1.5 text-[#4A443C] dark:text-[#CEC7BB]">
               <MapPin className="w-4 h-4 text-[var(--color-accent-ink)] shrink-0" aria-hidden="true" />
               <span className="font-medium truncate">{item.location}{item.locationDetails ? ` - ${item.locationDetails}` : ''}</span>
@@ -189,8 +197,8 @@ export const ItemCard: React.FC<ItemCardProps> = memo(({
           </div>
 
           {isFound && (
-            <div className="bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931] rounded-[10px] px-3 py-2 text-xs flex items-center justify-between gap-2 text-[#4A443C] dark:text-[#CEC7BB]">
-              <span className="text-[#5C554C] dark:text-[#A8A095]">Held at:</span>
+            <div className="bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF]/80 dark:border-[#3E3931] rounded-[10px] px-3 py-2 text-xs flex items-center justify-between gap-2 text-[#4A443C] dark:text-[#CEC7BB]">
+              <span className="text-[#5C554C] dark:text-[#A8A095] shrink-0">Held at</span>
               <span className="font-semibold text-[#1F1B16] dark:text-[#F5F1EA] text-right">
                 {formatHoldingLocationLabel(isFoundIdCard ? 'security_main_gate' : item.holdingLocation)}
                 {item.holdingLocation !== 'finder_holding' && item.custodyStatus === 'awaiting_dropoff' && (
@@ -204,7 +212,7 @@ export const ItemCard: React.FC<ItemCardProps> = memo(({
             <button
               type="button"
               onClick={() => onSelectDetail(item)}
-              className="w-full text-left text-xs text-[#7A5000] dark:text-[#F9CF7C] bg-[#FEF7E9] dark:bg-[#2B210A] border border-[#E8A317]/35 px-2.5 py-1.5 min-h-[38px] rounded-[10px] flex items-center gap-1.5 font-semibold cursor-pointer"
+              className="w-full text-left text-xs text-[#7A5000] dark:text-[#F9CF7C] bg-[#FEF7E9] dark:bg-[#2B210A] border border-[#E8A317]/35 px-3 py-2 min-h-[44px] rounded-[10px] flex items-center gap-1.5 font-semibold cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{possibleMatchCount} possible {isFound ? 'lost' : 'found'} match{possibleMatchCount > 1 ? 'es' : ''} on the board</span>
@@ -212,10 +220,10 @@ export const ItemCard: React.FC<ItemCardProps> = memo(({
           )}
 
           {isFound && item.verificationQuestion && (
-            <div className="text-xs text-[var(--color-accent-ink)] bg-[#E7F3F3] dark:bg-[#0D2D2D] border border-[#0F6E6E]/25 px-2.5 py-1.5 rounded-[10px] flex items-center gap-1.5 font-medium">
+            <p className="text-xs text-[var(--color-accent-ink)] flex items-center gap-1.5 font-medium pt-0.5">
               <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>Ownership verification required to claim</span>
-            </div>
+            </p>
           )}
         </div>
       </div>

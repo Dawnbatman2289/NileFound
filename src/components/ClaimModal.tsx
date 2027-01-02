@@ -258,7 +258,7 @@ export const ClaimModal: React.FC<ClaimModalProps> = ({
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-1">
                       <label htmlFor="claim-verification-answer" className="block text-xs font-medium text-[#4A443C] dark:text-[#CEC7BB]">
-                        Your answer (private — only finder &amp; desk staff see this)
+                        Your answer (private: only finder &amp; desk staff see this)
                       </label>
                       <span className="text-xs text-[#5C554C] dark:text-[#A8A095] tabular-nums">
                         {verificationAnswer.length}/500
