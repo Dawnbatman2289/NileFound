@@ -17,10 +17,10 @@ export const PersonasTab: React.FC<PersonasTabProps> = ({
   <div className="space-y-6">
     <div className={`${ADMIN_CARD} p-6 space-y-2`}>
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <h3 className="font-serif font-bold text-base flex items-center gap-2">
+        <h2 className="font-serif font-bold text-base flex items-center gap-2">
           <ShieldCheck className={`w-5 h-5 ${ADMIN_ACCENT_TEXT}`} />
           Development Persona Switcher
-        </h3>
+        </h2>
         <span className="text-xs bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[#0F6E6E] dark:text-[#3BB5B5] border border-[#0F6E6E]/30 font-mono font-bold px-2.5 py-0.5 rounded-full">
           Dev mode only
         </span>
@@ -38,7 +38,7 @@ export const PersonasTab: React.FC<PersonasTabProps> = ({
               {persona.initial}
             </div>
             <div className="min-w-0">
-              <h4 className="font-serif font-bold text-sm">{persona.user.name.replace(/ \(.*\)$/, '')}</h4>
+              <h3 className="font-serif font-bold text-sm">{persona.user.name.replace(/ \(.*\)$/, '')}</h3>
               <span className={`text-xs font-mono font-bold uppercase ${ADMIN_ACCENT_TEXT}`}>{persona.badge}</span>
               <p className="text-xs text-[#5C554C] dark:text-[#A8A095] font-mono truncate">{persona.user.email}</p>
             </div>

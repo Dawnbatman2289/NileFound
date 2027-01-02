@@ -392,7 +392,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/55 overflow-y-auto modal-backdrop-enter"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/55 overflow-y-auto modal-backdrop-enter"
       onPointerDown={(e) => {
         pointerDownOnBackdropRef.current = e.target === e.currentTarget;
       }}
@@ -409,9 +409,9 @@ export const ReportModal: React.FC<ReportModalProps> = ({
         aria-modal="true"
         aria-labelledby="report-modal-title"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[520px] bg-white dark:bg-[#1E1C18] text-[#1F1B16] dark:text-[#F5F1EA] rounded-[12px] shadow-xl max-h-[90dvh] overflow-hidden border border-[#C4BBAF] dark:border-[#3E3931] flex flex-col min-w-0 outline-none modal-panel-enter"
+        className="w-full max-w-[520px] bg-white dark:bg-[#1E1C18] text-[#1F1B16] dark:text-[#F5F1EA] rounded-t-[16px] sm:rounded-[12px] shadow-xl max-h-[92dvh] sm:max-h-[90dvh] overflow-hidden border border-b-0 sm:border-b border-[#C4BBAF] dark:border-[#3E3931] flex flex-col min-w-0 outline-none modal-panel-enter"
       >
-        <div className="bg-[#FAF6EF] dark:bg-[#141311] px-5 sm:px-6 py-4 border-b border-[#C4BBAF] dark:border-[#3E3931] flex items-center justify-between">
+        <div className="bg-[#FAF6EF] dark:bg-[#141311] px-4 sm:px-6 py-3 sm:py-4 border-b border-[#C4BBAF] dark:border-[#3E3931] flex items-center justify-between gap-2">
           <h2 id="report-modal-title" className="font-serif font-bold text-base tracking-tight text-[#1F1B16] dark:text-[#F5F1EA]">
             Report an Item on Campus
           </h2>
@@ -439,7 +439,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
         <form
           onSubmit={handleSubmit}
           onBlur={() => draft.flushDraftSave()}
-          className="p-5 sm:p-6 space-y-4 min-h-0 flex-1 overflow-y-auto"
+          className="p-4 sm:p-6 space-y-4 min-h-0 flex-1 overflow-y-auto"
         >
           <ReportIdentityBanner
             currentUser={currentUser}
@@ -588,7 +588,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                 ))}
               </ul>
               <p className="text-xs text-[#4A443C] dark:text-[#CEC7BB]">
-                Check the Campus Feed before posting — your item may already be listed.
+                Check the Campus Feed before posting. Your item may already be listed.
               </p>
             </div>
           )}

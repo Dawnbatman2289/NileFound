@@ -460,22 +460,22 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
   };
 
   return (
-    <section className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 no-print">
-        <div>
-          <h1 className="font-serif font-bold text-2xl text-[#1F1B16] dark:text-[#F5F1EA]">My Activity</h1>
-          <p className="text-sm text-[#5C554C] dark:text-[#A8A095]">
-            Manage your posted notices, pending ownership claims, pickup tickets, and handover chats.
-          </p>
+    <section className="space-y-4 sm:space-y-5">
+      <div className="space-y-1 no-print">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="font-serif font-bold text-xl sm:text-2xl text-[#1F1B16] dark:text-[#F5F1EA]">My Activity</h1>
+          <button
+            type="button"
+            onClick={onOpenReportModal}
+            className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 min-h-[44px] shrink-0 rounded-[10px] bg-[#0F6E6E] hover:bg-[#0C5656] text-white text-xs sm:text-sm font-semibold cursor-pointer btn-campus"
+          >
+            <Plus className="w-4 h-4" />
+            <span>New Report</span>
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={onOpenReportModal}
-          className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-[10px] bg-[#0F6E6E] hover:bg-[#0C5656] text-white text-sm font-semibold cursor-pointer btn-campus"
-        >
-          <Plus className="w-4 h-4" />
-          <span>New Report</span>
-        </button>
+        <p className="text-sm text-[#5C554C] dark:text-[#A8A095]">
+          Manage your posted notices, pending ownership claims, pickup tickets, and handover chats.
+        </p>
       </div>
 
       {actionError && (
@@ -504,6 +504,7 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
               type="button"
               role="tab"
               aria-selected={selected}
+              aria-controls={selected ? `activity-panel-${tab.id}` : undefined}
               tabIndex={selected ? 0 : -1}
               onClick={() => setSection(tab.id)}
               onKeyDown={(e) => handleTabKeyDown(e, idx)}
@@ -528,7 +529,12 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
 
       {/* Panel 1: My Reports */}
       {section === 'reports' && (
-        <div role="tabpanel" aria-labelledby="activity-tab-reports" className="space-y-3 no-print">
+        <div
+          id="activity-panel-reports"
+          role="tabpanel"
+          aria-labelledby="activity-tab-reports"
+          className="space-y-3 no-print"
+        >
           {isLoadingExtra && myReports.length === 0 ? (
             <div role="status" aria-label="Loading your reports" className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {[0, 1].map((idx) => (
@@ -683,7 +689,12 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
 
       {/* Panel 2: My Claims */}
       {section === 'claims' && (
-        <div role="tabpanel" aria-labelledby="activity-tab-claims" className="space-y-3 no-print">
+        <div
+          id="activity-panel-claims"
+          role="tabpanel"
+          aria-labelledby="activity-tab-claims"
+          className="space-y-3 no-print"
+        >
           {myOutgoingClaims.length === 0 ? (
             <div className="p-8 text-center rounded-[14px] border border-dashed border-[#C4BBAF] dark:border-[#3E3931] bg-white/70 dark:bg-[#1E1C18]/70 space-y-2">
               <p className="font-medium text-sm">You haven&apos;t submitted any ownership claims yet.</p>
@@ -803,7 +814,12 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
 
       {/* Panel 3: Active Chats */}
       {section === 'chats' && (
-        <div role="tabpanel" aria-labelledby="activity-tab-chats" className="space-y-3 no-print">
+        <div
+          id="activity-panel-chats"
+          role="tabpanel"
+          aria-labelledby="activity-tab-chats"
+          className="space-y-3 no-print"
+        >
           {activeChats.length === 0 ? (
             <div className="p-8 text-center rounded-[14px] border border-dashed border-[#C4BBAF] dark:border-[#3E3931] bg-white/70 dark:bg-[#1E1C18]/70 space-y-2">
               <p className="font-medium text-sm">No active handover chats right now.</p>
@@ -843,7 +859,7 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onOpenClaimChat(claim, item)}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-[10px] bg-[#0F6E6E] hover:bg-[#0C5656] text-white text-sm font-semibold cursor-pointer btn-campus shrink-0"
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 min-h-[44px] rounded-[10px] bg-[#0F6E6E] hover:bg-[#0C5656] text-white text-sm font-semibold cursor-pointer btn-campus shrink-0"
                     >
                       <MessageSquare className="w-4 h-4" />
                       <span>Open Chat</span>

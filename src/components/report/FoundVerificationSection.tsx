@@ -108,7 +108,7 @@ export const FoundVerificationSection: React.FC<FoundVerificationSectionProps> =
           <div>
             <div className="flex items-center justify-between gap-2 mb-1">
               <label htmlFor="report-answer" className="block text-sm font-medium text-[#4A443C] dark:text-[#CEC7BB]">
-                Correct Answer (Private — only you and security/admin see this)
+                Correct Answer (Private: only you and security/admin see this)
               </label>
               <span className="text-xs text-[#5C554C] dark:text-[#A8A095] tabular-nums">
                 {verificationAnswer.length}/500

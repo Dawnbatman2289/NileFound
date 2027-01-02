@@ -213,7 +213,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
       desk.showNotification('Shift handover summary copied (WhatsApp-ready, zero PII).');
     } catch {
       handleSelectDeskTab('analytics');
-      desk.showNotification('Opened Analytics tab — copy the shift handover summary box.');
+      desk.showNotification('Opened Analytics tab. Copy the shift handover summary box.');
     }
   };
 
@@ -270,56 +270,56 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
   };
 
   return (
-    <div className="space-y-6">
-      <div className={`${ADMIN_CARD} p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5`}>
+    <div className="space-y-4 sm:space-y-6">
+      <div className={`${ADMIN_CARD} p-4 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-5`}>
         <div className="space-y-1.5">
-          <span className={`inline-flex items-center gap-1 bg-[#E7F3F3] dark:bg-[#0D2D2D] ${ADMIN_ACCENT_TEXT} font-semibold text-xs px-2.5 py-0.5 rounded-[10px] border border-[#0F6E6E]/25`}>
+          <span className={`inline-flex items-center gap-1 bg-[#E7F3F3] dark:bg-[#0D2D2D] ${ADMIN_ACCENT_TEXT} font-semibold text-xs px-2.5 py-0.5 rounded-[8px] border border-[#0F6E6E]/25`}>
             <ShieldCheck className="w-3.5 h-3.5" />
             {roleLabel}
           </span>
-          <h2 className="font-serif text-xl sm:text-2xl font-bold tracking-tight">
+          <h1 className="font-serif text-lg sm:text-2xl font-bold tracking-tight">
             NileFound Operations &amp; Custody Desk
-          </h2>
+          </h1>
           <p className="text-sm text-[#4A443C] dark:text-[#CEC7BB] max-w-xl leading-relaxed">
             Log walk-in found or lost reports with printable QR tags, review claims side-by-side, record direct desk handovers, and track custody across campus.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-stretch sm:items-center gap-2 w-full lg:w-auto shrink-0">
           <button
             type="button"
             onClick={() => openOfficerIntake('found')}
-            className={ADMIN_BTN_PRIMARY}
+            className={`${ADMIN_BTN_PRIMARY} !px-2.5 sm:!px-4 !text-xs sm:!text-sm`}
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-4 h-4 shrink-0" />
             <span>Log Found Item</span>
           </button>
 
           <button
             type="button"
             onClick={() => openOfficerIntake('lost')}
-            className={ADMIN_BTN_AMBER}
+            className={`${ADMIN_BTN_AMBER} !px-2.5 sm:!px-4 !text-xs sm:!text-sm`}
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-4 h-4 shrink-0" />
             <span>Log Lost Report</span>
           </button>
 
           <button
             type="button"
             onClick={() => void handleCopyShiftHandover()}
-            className={ADMIN_BTN_SECONDARY}
+            className={`${ADMIN_BTN_SECONDARY} !px-2.5 sm:!px-3.5 !text-xs sm:!text-sm`}
           >
-            <Copy className={`w-4 h-4 ${ADMIN_ACCENT_TEXT}`} />
-            <span>Copy Shift Handover</span>
+            <Copy className={`w-4 h-4 shrink-0 ${ADMIN_ACCENT_TEXT}`} />
+            <span>Shift Handover</span>
           </button>
 
           <button
             type="button"
             disabled={desk.isExportingCsv}
             onClick={() => void desk.exportAuditLogCsv()}
-            className={ADMIN_BTN_SECONDARY}
+            className={`${ADMIN_BTN_SECONDARY} !px-2.5 sm:!px-3.5 !text-xs sm:!text-sm`}
           >
-            <Download className={`w-4 h-4 ${ADMIN_ACCENT_TEXT}`} />
+            <Download className={`w-4 h-4 shrink-0 ${ADMIN_ACCENT_TEXT}`} />
             <span>{desk.isExportingCsv ? 'Exporting…' : 'Export CSV'}</span>
           </button>
 
@@ -327,9 +327,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
             <button
               type="button"
               onClick={handleOpenExpireConfirm}
-              className={ADMIN_BTN_SECONDARY}
+              className={`${ADMIN_BTN_SECONDARY} col-span-2 sm:col-span-1 !px-3 sm:!px-3.5 !text-xs sm:!text-sm`}
             >
-              <Archive className="w-4 h-4 text-[#5C554C] dark:text-[#A8A095]" />
+              <Archive className="w-4 h-4 shrink-0 text-[#5C554C] dark:text-[#A8A095]" />
               <span>Auto-Expire (&gt;{ITEM_EXPIRY_DAYS}d)</span>
             </button>
           )}
@@ -351,7 +351,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
       )}
 
       {/* Clickable KPI Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4">
         {kpis.map((kpi) => (
           <button
             key={kpi.label}
@@ -360,11 +360,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
               if (kpi.statusPreset) setInventoryStatusPreset(kpi.statusPreset);
               handleSelectDeskTab(kpi.targetTab);
             }}
-            className={`${ADMIN_CARD} p-4 sm:p-5 text-left hover:border-[#0F6E6E]/60 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F6E6E]`}
+            className={`${ADMIN_CARD} p-3.5 sm:p-5 text-left hover:border-[#0F6E6E]/60 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F6E6E]`}
           >
             <span className="text-xs sm:text-sm font-medium text-[#5C554C] dark:text-[#A8A095] block">{kpi.label}</span>
-            <div className={`text-2xl sm:text-3xl font-serif font-bold mt-1 ${kpi.color}`}>{kpi.value}</div>
-            <span className="text-xs text-[#5C554C] dark:text-[#A8A095] mt-0.5 block">{kpi.sub}</span>
+            <div className={`text-2xl sm:text-3xl font-serif font-bold tabular-nums mt-1 ${kpi.color}`}>{kpi.value}</div>
+            <span className="text-xs text-[#5C554C] dark:text-[#A8A095] mt-0.5 block leading-snug">{kpi.sub}</span>
           </button>
         ))}
       </div>
@@ -536,9 +536,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
       >
         {expireConfirmCount !== null && (
           <div className={`p-5 sm:p-6 shadow-xl ${ADMIN_CARD}`}>
-            <h1 id="expire-confirm-title" className="font-serif text-base font-bold">
+            <h2 id="expire-confirm-title" className="font-serif text-base font-bold">
               Expire {expireConfirmCount} old {expireConfirmCount === 1 ? 'notice' : 'notices'}?
-            </h1>
+            </h2>
             <p id="expire-confirm-desc" className="mt-2 text-sm text-[#4A443C] dark:text-[#CEC7BB] leading-relaxed">
               This will mark <strong>{expireConfirmCount}</strong> open {expireConfirmCount === 1 ? 'notice' : 'notices'} older than {ITEM_EXPIRY_DAYS} days as Expired and record an immutable <code className="font-mono text-xs">items_expired</code> entry in the Audit Log.
               {itemsFeed.hasMoreItems && (

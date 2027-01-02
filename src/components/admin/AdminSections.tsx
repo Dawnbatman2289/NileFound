@@ -145,7 +145,7 @@ export const RestrictedStaffView: React.FC<{ onNavigateToLogin: () => void }> = 
       <ShieldAlert className="w-6 h-6" />
     </div>
     <div className="space-y-1">
-      <h3 className="font-serif font-bold text-base tracking-tight">Restricted Staff Area</h3>
+      <h1 className="font-serif font-bold text-base tracking-tight">Restricted Staff Area</h1>
       <p className="text-sm text-[#4A443C] dark:text-[#CEC7BB] leading-relaxed">
         This desk is for the project owner and designated Nile University campus security personnel.
       </p>
@@ -214,7 +214,7 @@ export const AdminTabBar: React.FC<{
       role="tab"
       id={`desk-tab-${tab}`}
       aria-selected={activeTab === tab}
-      aria-controls={`desk-panel-${tab}`}
+      aria-controls={activeTab === tab ? `desk-panel-${tab}` : undefined}
       tabIndex={activeTab === tab ? 0 : -1}
       onClick={(e) => {
         onSelectTab(tab);
@@ -231,7 +231,7 @@ export const AdminTabBar: React.FC<{
       role="tablist"
       aria-label="Operations Desk sections"
       onKeyDown={handleKeyDown}
-      className="flex border-b border-[#C4BBAF] dark:border-[#3E3931] gap-1.5 overflow-x-auto scrollbar-none"
+      className="flex border-b border-[#C4BBAF] dark:border-[#3E3931] gap-1.5 overflow-x-auto no-scrollbar -mx-3 px-3 sm:mx-0 sm:px-0"
     >
       {renderTabButton(
         'claims',
@@ -416,6 +416,7 @@ export const AdminTabContent: React.FC<{
           currentUserEmail={currentUser.email}
           isAdmin={isAdmin}
           isMasterOwner={desk.isMasterOwner}
+          isDemoMode={Boolean(handlers.isDemoMode)}
           onSuccessNotice={desk.showNotification}
           onErrorNotice={desk.showError}
         />

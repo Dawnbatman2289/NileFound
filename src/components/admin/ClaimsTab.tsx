@@ -157,9 +157,9 @@ export const ClaimsTab: React.FC<ClaimsTabProps> = ({
       {visibleClaims.length === 0 ? (
         <div className={`${ADMIN_CARD} p-10 text-center space-y-2`}>
           <CheckCircle className={`w-10 h-10 mx-auto ${ADMIN_ACCENT_TEXT}`} />
-          <h4 className="font-serif font-bold text-base">
+          <h2 className="font-serif font-bold text-base">
             No {subTab === 'pending' ? 'pending' : subTab === 'approved' ? 'approved' : 'rejected'} claims
-          </h4>
+          </h2>
           <p className="text-sm text-[#5C554C] dark:text-[#A8A095]">
             {subTab === 'pending' ? 'All submitted claims on loaded pages have been processed.' : 'Claims matching this status on loaded pages appear here.'}
           </p>
@@ -200,7 +200,7 @@ export const ClaimsTab: React.FC<ClaimsTabProps> = ({
                   )}
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-serif font-bold text-base">{claim.itemTitle}</span>
+                      <h2 className="font-serif font-bold text-base">{claim.itemTitle}</h2>
                       {matchedItem?.refCode && (
                         <span className="text-xs font-mono px-1.5 py-0.5 rounded bg-[#FAF6EF] dark:bg-[#141311] border border-[#C4BBAF] dark:border-[#3E3931]">
                           {matchedItem.refCode}
@@ -246,7 +246,7 @@ export const ClaimsTab: React.FC<ClaimsTabProps> = ({
 
                   {!canModerate ? (
                     <span className="text-xs text-[#5C554C] dark:text-[#A8A095] px-2.5 py-1.5 rounded-[8px] border border-[#C4BBAF] dark:border-[#3E3931]">
-                      Held by finder — moderated by finder or Admin
+                      Held by finder, moderated by finder or Admin
                     </span>
                   ) : (
                     <>

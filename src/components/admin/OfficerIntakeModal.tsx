@@ -661,12 +661,12 @@ export const OfficerIntakeModal: React.FC<OfficerIntakeModalProps> = ({
   const renderMatchPanel = () => (
     <aside aria-label="Live match suggestions" className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="font-serif font-bold text-sm flex items-center gap-1.5">
+        <h3 className="font-serif font-bold text-sm flex items-center gap-1.5">
           <Sparkles className={`w-4 h-4 ${ADMIN_ACCENT_TEXT}`} />
           <span>
             {itemType === 'lost' ? 'Matching Found Items' : 'Waiting Lost Reports'}
           </span>
-        </h2>
+        </h3>
         <span className="text-xs font-mono text-[#5C554C] dark:text-[#A8A095]">
           {liveMatches.length} {liveMatches.length === 1 ? 'hit' : 'hits'}
         </span>
@@ -778,9 +778,9 @@ export const OfficerIntakeModal: React.FC<OfficerIntakeModalProps> = ({
         {/* Sticky modal header */}
         <div className="bg-[#FAF6EF] dark:bg-[#141311] px-4 sm:px-6 py-3.5 border-b border-[#C4BBAF] dark:border-[#3E3931] flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <h1 id="officer-intake-title" className="font-serif font-bold text-lg tracking-tight">
+            <h2 id="officer-intake-title" className="font-serif font-bold text-lg tracking-tight">
               Rapid Officer Intake Desk
-            </h1>
+            </h2>
             <p id="officer-intake-desc" className="text-xs text-[#5C554C] dark:text-[#A8A095]">
               Fast desk logging for found hand-ins and walk-in, phone, or WhatsApp lost reports.
             </p>
@@ -1218,6 +1218,8 @@ export const OfficerIntakeModal: React.FC<OfficerIntakeModalProps> = ({
                       type="file"
                       accept="image/jpeg,image/png,image/webp"
                       capture="environment"
+                      aria-label="Take item photo with camera"
+                      tabIndex={-1}
                       className="sr-only"
                       onChange={(e) => {
                         const list = e.target.files ? Array.from(e.target.files) : [];
@@ -1230,6 +1232,8 @@ export const OfficerIntakeModal: React.FC<OfficerIntakeModalProps> = ({
                       type="file"
                       accept="image/jpeg,image/png,image/webp"
                       multiple
+                      aria-label="Upload item photos"
+                      tabIndex={-1}
                       className="sr-only"
                       onChange={(e) => {
                         const list = e.target.files ? Array.from(e.target.files) : [];
@@ -1295,9 +1299,9 @@ export const OfficerIntakeModal: React.FC<OfficerIntakeModalProps> = ({
             {/* Staff-only Private Intake Record */}
             <section className="rounded-[12px] border border-[#0F6E6E]/40 bg-[#E7F3F3]/45 dark:bg-[#0D2D2D]/45 p-4 space-y-3" aria-labelledby="private-intake-heading">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 id="private-intake-heading" className={`text-xs font-bold uppercase tracking-wide ${ADMIN_ACCENT_TEXT}`}>
-                  Staff-Only Intake Record — Hidden from Public Feed
-                </h2>
+                <h3 id="private-intake-heading" className={`text-xs font-bold uppercase tracking-wide ${ADMIN_ACCENT_TEXT}`}>
+                  Staff-Only Intake Record (Hidden from Public Feed)
+                </h3>
                 <span className="text-xs px-2 py-0.5 rounded-full bg-white dark:bg-[#1E1C18] border border-[#0F6E6E]/30 text-[#0F6E6E] dark:text-[#3BB5B5] font-medium">
                   private/intake
                 </span>

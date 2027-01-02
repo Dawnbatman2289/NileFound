@@ -155,9 +155,9 @@ export const PrintableSlipModal: React.FC<PrintableSlipModalProps> = ({
       <div className={`${ADMIN_CARD} overflow-hidden print:border print:border-black print:rounded-none print:shadow-none print:bg-white print:text-black`}>
         <div className="bg-[#FAF6EF] dark:bg-[#141311] px-5 py-4 border-b border-[#C4BBAF] dark:border-[#3E3931] flex items-center justify-between gap-3 print:hidden">
           <div>
-            <h1 id="printable-slip-title" className="font-serif font-bold text-base">
+            <h2 id="printable-slip-title" className="font-serif font-bold text-base">
               {headingLabel}
-            </h1>
+            </h2>
             <p id="printable-slip-desc" className="text-xs text-[#5C554C] dark:text-[#A8A095] mt-0.5">
               Sized for A6 cards or 80mm thermal slips. Works offline.
             </p>
@@ -182,7 +182,7 @@ export const PrintableSlipModal: React.FC<PrintableSlipModalProps> = ({
                 className="w-4 h-4 accent-[#0F6E6E]"
               />
               <span>
-                Include staff-only shelf / bin (<strong className="font-mono">{intake.shelfBin}</strong>) — desk copy only
+                Include staff-only shelf / bin (<strong className="font-mono">{intake.shelfBin}</strong>), desk copy only
               </span>
             </label>
           )}
@@ -290,7 +290,7 @@ export const PrintableSlipModal: React.FC<PrintableSlipModalProps> = ({
             {mode === 'claim_ticket' && (
               <div className="border-t border-[#C4BBAF] print:border-black pt-2.5 space-y-1 text-xs">
                 {claim?.status === 'approved' && (
-                  <p className="font-semibold text-[#1B5633] print:text-black">Claim verified — ready for pickup.</p>
+                  <p className="font-semibold text-[#1B5633] print:text-black">Claim verified. Ready for pickup.</p>
                 )}
                 <p>{deskHint}</p>
                 <p className="font-semibold">Bring your valid Nile University Student or Staff ID card.</p>

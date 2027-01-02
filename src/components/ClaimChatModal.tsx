@@ -363,7 +363,7 @@ export const ClaimChatModal: React.FC<ClaimChatModalProps> = ({
 
         {piiWarning && (
           <div role="status" className="mx-4 mb-2 bg-[#FEF7E9] dark:bg-[#2B210A] border border-[#E8A317]/40 text-[#7A5000] dark:text-[#F9CF7C] px-3 py-2 rounded-[10px] text-xs">
-            Reminder: {piiWarning} Meet at Main Gate Security or Student Affairs — confirm current desk hours first.
+            Reminder: {piiWarning} Meet at Main Gate Security or Student Affairs. Confirm current desk hours first.
           </div>
         )}
 

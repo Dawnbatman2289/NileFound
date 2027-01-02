@@ -5,7 +5,7 @@
  * Route views, status banners, dev persona bar, and lazy page rendering.
  */
 
-import React, { lazy, Suspense, useCallback, useEffect } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { FeedView } from '../components/FeedView.tsx';
 import { getAppTabTransitionClass } from '../utils/chat.ts';
 import { useAppContext } from '../providers/AppContext.tsx';
@@ -86,48 +86,86 @@ export const AppStatusBanners: React.FC = () => {
       )}
 
       {import.meta.env.DEV && authSession.canUsePersonaSimulation && authSession.isSimulating && (
-        <div className="no-print bg-[#FAF6EF] dark:bg-[#1E1C18] border-b border-[#C4BBAF] dark:border-[#3E3931] px-4 py-2.5 text-sm flex flex-wrap items-center justify-between gap-2.5 shadow-xs">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="inline-flex items-center gap-1.5 font-bold text-[#1F1B16] dark:text-[#F5F1EA]">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#E8A317]" />
-              Test Mode:
-            </span>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {authSession.devPersonas.map((persona) => {
-                const isCurrent = authSession.currentUser?.id === persona.user.id;
-                return (
-                  <button
-                    key={persona.user.id}
-                    type="button"
-                    onClick={() => authSession.handleSwitchPersona(persona.user)}
-                    aria-pressed={isCurrent}
-                    className={`min-h-[44px] px-3 py-1.5 rounded-[10px] text-xs font-semibold border transition-colors cursor-pointer ${
-                      isCurrent
-                        ? 'bg-[#0F6E6E] text-white border-[#0F6E6E]'
-                        : 'bg-white dark:bg-[#28241F] text-[#1F1B16] dark:text-[#F5F1EA] border-[#C4BBAF] dark:border-[#3E3931] hover:border-[#0F6E6E]'
-                    }`}
-                  >
-                    {persona.user.name.replace(/^Dr\.\s+/i, '').split(' ')[0]} · {persona.badge}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
+        <div className="no-print bg-[#FAF6EF] dark:bg-[#1E1C18] border-b border-[#C4BBAF] dark:border-[#3E3931] px-3 sm:px-4 py-2 text-sm shadow-xs">
+          {/* Compact single-row persona bar on mobile (<sm) so feed items stay visible above the fold */}
+          <div className="flex sm:hidden items-center gap-1.5">
+            <label htmlFor="mobile-test-persona" className="sr-only">Switch test mode persona</label>
+            <span className="w-2 h-2 rounded-full bg-[#E8A317] shrink-0" aria-hidden="true" />
+            <select
+              id="mobile-test-persona"
+              value={authSession.currentUser?.id ?? ''}
+              onChange={(e) => {
+                const picked = authSession.devPersonas.find((p) => p.user.id === e.target.value);
+                if (picked) authSession.handleSwitchPersona(picked.user);
+              }}
+              className="flex-1 min-w-0 min-h-[44px] px-2.5 py-1.5 rounded-[10px] border border-[#857C70] dark:border-[#787065] bg-white dark:bg-[#28241F] text-xs font-semibold text-[#1F1B16] dark:text-[#F5F1EA]"
+            >
+              {authSession.devPersonas.map((persona) => (
+                <option key={persona.user.id} value={persona.user.id}>
+                  Test: {persona.user.name.replace(/^Dr\.\s+/i, '').split(' ')[0]} · {persona.badge}
+                </option>
+              ))}
+            </select>
             <button
               type="button"
               onClick={handleResetAllDemoData}
-              className="bg-white dark:bg-[#28241F] hover:bg-[#F5EFE4] dark:hover:bg-[#332E27] text-[#1F1B16] dark:text-[#F5F1EA] px-3 py-1.5 min-h-[44px] rounded-[10px] text-xs font-medium border border-[#857C70] dark:border-[#787065] transition-colors cursor-pointer btn-campus"
+              className="shrink-0 bg-white dark:bg-[#28241F] text-[#1F1B16] dark:text-[#F5F1EA] px-2.5 min-h-[44px] rounded-[10px] text-xs font-medium border border-[#857C70] dark:border-[#787065] cursor-pointer"
             >
-              Reset Demo
+              Reset
             </button>
             <button
               type="button"
               onClick={authSession.handleExitSimulation}
-              className="bg-[#0F6E6E] hover:bg-[#0C5656] text-white px-3.5 py-1.5 min-h-[44px] rounded-[10px] text-xs font-semibold transition-all cursor-pointer shadow-xs btn-campus"
+              className="shrink-0 bg-[#0F6E6E] hover:bg-[#0C5656] text-white px-2.5 min-h-[44px] min-w-[44px] rounded-[10px] text-xs font-semibold cursor-pointer"
             >
-              Exit Test Mode
+              Exit
             </button>
+          </div>
+
+          {/* Full quick-switch buttons on tablet/desktop (sm+) */}
+          <div className="hidden sm:flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="inline-flex items-center gap-1.5 font-bold text-[#1F1B16] dark:text-[#F5F1EA]">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#E8A317]" />
+                Test Mode:
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {authSession.devPersonas.map((persona) => {
+                  const isCurrent = authSession.currentUser?.id === persona.user.id;
+                  return (
+                    <button
+                      key={persona.user.id}
+                      type="button"
+                      onClick={() => authSession.handleSwitchPersona(persona.user)}
+                      aria-pressed={isCurrent}
+                      className={`min-h-[44px] px-3 py-1.5 rounded-[10px] text-xs font-semibold border transition-colors cursor-pointer ${
+                        isCurrent
+                          ? 'bg-[#0F6E6E] text-white border-[#0F6E6E]'
+                          : 'bg-white dark:bg-[#28241F] text-[#1F1B16] dark:text-[#F5F1EA] border-[#C4BBAF] dark:border-[#3E3931] hover:border-[#0F6E6E]'
+                      }`}
+                    >
+                      {persona.user.name.replace(/^Dr\.\s+/i, '').split(' ')[0]} · {persona.badge}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleResetAllDemoData}
+                className="bg-white dark:bg-[#28241F] hover:bg-[#F5EFE4] dark:hover:bg-[#332E27] text-[#1F1B16] dark:text-[#F5F1EA] px-3 py-1.5 min-h-[44px] rounded-[10px] text-xs font-medium border border-[#857C70] dark:border-[#787065] transition-colors cursor-pointer btn-campus"
+              >
+                Reset Demo
+              </button>
+              <button
+                type="button"
+                onClick={authSession.handleExitSimulation}
+                className="bg-[#0F6E6E] hover:bg-[#0C5656] text-white px-3.5 py-1.5 min-h-[44px] rounded-[10px] text-xs font-semibold transition-all cursor-pointer shadow-xs btn-campus"
+              >
+                Exit Test Mode
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -171,6 +209,8 @@ export const AppRoutes: React.FC = () => {
     handleAppLogout,
   } = useAppContext();
 
+  const [isFeedDetailOpen, setIsFeedDetailOpen] = useState(false);
+
   const hasOpenModal = Boolean(
     isReportModalOpen ||
       selectedItemForClaim ||
@@ -179,7 +219,8 @@ export const AppRoutes: React.FC = () => {
       isPrivacyModalOpen ||
       isCampusInfoOpen ||
       isCommandPaletteOpen ||
-      guideModalTab
+      guideModalTab ||
+      isFeedDetailOpen
   );
 
   // Global keyboard shortcuts: Cmd/Ctrl+K (palette), / (focus search), N (report item).
@@ -235,7 +276,11 @@ export const AppRoutes: React.FC = () => {
 
   return (
     <>
-      <main className="flex-1 max-w-7xl w-full min-w-0 mx-auto p-4 sm:p-6 lg:p-8 pb-24 sm:pb-6 overflow-x-clip">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 max-w-7xl w-full min-w-0 mx-auto px-3 py-3 sm:p-6 lg:p-8 pb-24 sm:pb-6 overflow-x-clip focus:outline-none"
+      >
         {authSession.initializing ? (
           <FeedLoadingSkeleton />
         ) : sharedItemId && !authSession.currentUser && !showLoginForSharedItem ? (
@@ -277,6 +322,7 @@ export const AppRoutes: React.FC = () => {
                 onLoadAll={itemsFeed.handleLoadAllItems}
                 hasMoreItems={itemsFeed.hasMoreItems}
                 isLoadingMoreItems={itemsFeed.isLoadingMoreItems}
+                onDetailOpenChange={setIsFeedDetailOpen}
               />
             )}
 

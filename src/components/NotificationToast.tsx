@@ -111,9 +111,9 @@ export const NotificationToast: React.FC<NotificationToastProps> = ({
           </div>
 
           {!isUi && heading && (
-            <h5 className="font-serif font-bold text-sm text-[#1F1B16] dark:text-[#F5F1EA] leading-snug">
+            <p className="font-serif font-bold text-sm text-[#1F1B16] dark:text-[#F5F1EA] leading-snug">
               {heading}
-            </h5>
+            </p>
           )}
 
           <p className="text-sm text-[#4A443C] dark:text-[#CEC7BB] line-clamp-2 leading-relaxed">

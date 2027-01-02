@@ -80,13 +80,13 @@ export const ShareItemButtons: React.FC<ShareItemButtonsProps> = ({ item, compac
     : 'px-3.5 py-2 min-h-[44px] text-xs sm:text-sm';
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
       <a
         href={whatsappHref}
         target="_blank"
         rel="noopener noreferrer"
         aria-label={`Share ${item.title} on WhatsApp`}
-        className={`inline-flex items-center gap-1.5 ${sizeClass} rounded-[10px] bg-[#25D366]/15 hover:bg-[#25D366]/25 text-[#1B5633] dark:text-[#75CE9A] border border-[#2F7D4F]/30 font-semibold transition-colors`}
+        className={`inline-flex items-center justify-center gap-1.5 ${sizeClass} rounded-[10px] bg-[#25D366]/15 hover:bg-[#25D366]/25 text-[#1B5633] dark:text-[#75CE9A] border border-[#2F7D4F]/30 font-semibold transition-colors whitespace-nowrap`}
       >
         <Share2 className="w-3.5 h-3.5 shrink-0" />
         <span>{compact ? 'WhatsApp' : 'Share on WhatsApp'}</span>
@@ -96,7 +96,7 @@ export const ShareItemButtons: React.FC<ShareItemButtonsProps> = ({ item, compac
         type="button"
         onClick={() => void handleCopy()}
         aria-label={`Copy link for ${item.title}`}
-        className={`inline-flex items-center gap-1.5 ${sizeClass} rounded-[10px] border border-[#857C70] dark:border-[#787065] bg-white dark:bg-[#28241F] text-[#1F1B16] dark:text-[#F5F1EA] hover:bg-[#F5EFE4] dark:hover:bg-[#332E27] font-medium transition-colors cursor-pointer`}
+        className={`inline-flex items-center justify-center gap-1.5 ${sizeClass} rounded-[10px] border border-[#857C70] dark:border-[#787065] bg-white dark:bg-[#28241F] text-[#1F1B16] dark:text-[#F5F1EA] hover:bg-[#F5EFE4] dark:hover:bg-[#332E27] font-medium transition-colors cursor-pointer whitespace-nowrap`}
       >
         {copyStatus === 'copied' ? (
           <Check className="w-3.5 h-3.5 text-[#2F7D4F] dark:text-[#75CE9A] shrink-0" />

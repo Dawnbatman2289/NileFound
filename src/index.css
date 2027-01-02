@@ -405,6 +405,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   }
 }
 
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Clean monochrome print layout for Intake Bag Tags, Handover Receipts & Claim Pickup Tickets */
 @page {
   margin: 10mm;

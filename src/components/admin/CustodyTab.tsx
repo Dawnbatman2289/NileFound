@@ -128,7 +128,7 @@ export const CustodyTab: React.FC<CustodyTabProps> = ({
     <div className="space-y-4">
       <div className={`${ADMIN_CARD} p-5 flex flex-wrap items-center justify-between gap-3`}>
         <div>
-          <h3 className="font-serif font-bold text-base">Gate &amp; Office Custody Ledger</h3>
+          <h2 className="font-serif font-bold text-base">Gate &amp; Office Custody Ledger</h2>
           <p className="text-sm text-[#4A443C] dark:text-[#CEC7BB] mt-0.5">
             Active physical items held at campus desks (excludes returned &amp; expired).
           </p>
@@ -165,12 +165,12 @@ export const CustodyTab: React.FC<CustodyTabProps> = ({
 
       {/* Desk tabs + status chips + search */}
       <div className={`${ADMIN_CARD} p-4 space-y-3`}>
-        <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-none" role="group" aria-label="Filter by campus desk">
+        <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar" role="group" aria-label="Filter by campus desk">
           <button
             type="button"
             aria-pressed={deskFilter === 'all'}
             onClick={() => setDeskFilter('all')}
-            className={`min-h-[40px] px-3 py-1.5 rounded-[10px] text-xs font-semibold border whitespace-nowrap cursor-pointer ${
+            className={`min-h-[44px] px-3 py-1.5 rounded-[10px] text-xs font-semibold border whitespace-nowrap cursor-pointer ${
               deskFilter === 'all'
                 ? 'bg-[#0F6E6E] text-white border-[#0F6E6E]'
                 : 'bg-white dark:bg-[#141311] text-[#4A443C] dark:text-[#CEC7BB] border-[#C4BBAF] dark:border-[#3E3931]'
@@ -184,7 +184,7 @@ export const CustodyTab: React.FC<CustodyTabProps> = ({
               type="button"
               aria-pressed={deskFilter === desk}
               onClick={() => setDeskFilter(desk)}
-              className={`min-h-[40px] px-3 py-1.5 rounded-[10px] text-xs font-semibold border whitespace-nowrap cursor-pointer ${
+              className={`min-h-[44px] px-3 py-1.5 rounded-[10px] text-xs font-semibold border whitespace-nowrap cursor-pointer ${
                 deskFilter === desk
                   ? 'bg-[#0F6E6E] text-white border-[#0F6E6E]'
                   : 'bg-white dark:bg-[#141311] text-[#4A443C] dark:text-[#CEC7BB] border-[#C4BBAF] dark:border-[#3E3931]'
@@ -236,9 +236,9 @@ export const CustodyTab: React.FC<CustodyTabProps> = ({
       {filteredItems.length === 0 ? (
         <div className={`${ADMIN_CARD} p-10 text-center space-y-3`}>
           <MapPin className={`w-9 h-9 mx-auto ${ADMIN_ACCENT_TEXT}`} />
-          <h4 className="font-serif font-bold text-base">
+          <h3 className="font-serif font-bold text-base">
             {activeItems.length === 0 ? 'No active items held at campus desks' : 'No custody items match this filter'}
-          </h4>
+          </h3>
           <p className="text-sm text-[#5C554C] dark:text-[#A8A095]">
             Found and lost desk items logged at Main Gate, Library, Student Affairs, or Faculty offices appear here.
           </p>
@@ -300,15 +300,17 @@ export const CustodyTab: React.FC<CustodyTabProps> = ({
                     </div>
 
                     {onSelectItem ? (
-                      <button
-                        type="button"
-                        onClick={() => onSelectItem(item)}
-                        className="text-left font-serif font-bold text-sm hover:underline cursor-pointer block"
-                      >
-                        {item.title}
-                      </button>
+                      <h3 className="font-serif font-bold text-sm">
+                        <button
+                          type="button"
+                          onClick={() => onSelectItem(item)}
+                          className="text-left hover:underline cursor-pointer flex items-center min-h-[44px] -my-2"
+                        >
+                          {item.title}
+                        </button>
+                      </h3>
                     ) : (
-                      <h4 className="font-serif font-bold text-sm">{item.title}</h4>
+                      <h3 className="font-serif font-bold text-sm">{item.title}</h3>
                     )}
 
                     <div className="flex flex-wrap items-center gap-2 text-xs text-[#5C554C] dark:text-[#A8A095]">
@@ -324,7 +326,7 @@ export const CustodyTab: React.FC<CustodyTabProps> = ({
                           type="button"
                           disabled={loadingIntakeId === item.id}
                           onClick={() => void loadIntakeBin(item.id)}
-                          className={`underline font-medium cursor-pointer ${ADMIN_ACCENT_TEXT}`}
+                          className={`underline font-medium cursor-pointer inline-flex items-center min-h-[44px] -my-2 ${ADMIN_ACCENT_TEXT}`}
                         >
                           {loadingIntakeId === item.id ? 'Checking bin…' : 'Show shelf/bin'}
                         </button>
