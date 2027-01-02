@@ -113,7 +113,7 @@ export const ItemCard: React.FC<ItemCardProps> = memo(({
   return (
     <article
       id={`item-${item.id}`}
-      className={`notice-card ${isLcpCandidate || isAboveFold ? 'notice-card-lcp' : ''} flex flex-col justify-between overflow-hidden hover:-translate-y-0.5 ${isReturned ? 'opacity-75' : ''}`}
+      className={`notice-card ${isFound ? 'notice-card-found' : 'notice-card-lost'} ${isLcpCandidate || isAboveFold ? 'notice-card-lcp' : ''} flex flex-col justify-between overflow-hidden hover:-translate-y-0.5 ${isReturned ? 'opacity-75' : ''}`}
     >
       <div>
         <ItemCardMedia

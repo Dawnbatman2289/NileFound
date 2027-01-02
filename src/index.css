@@ -169,15 +169,73 @@
     letter-spacing: -0.015em;
   }
 
+  dialog {
+    opacity: 0;
+    transition-property: opacity, translate, scale, display, overlay;
+    transition-duration: 170ms;
+    transition-timing-function: ease-out;
+    transition-behavior: allow-discrete;
+  }
+
+  dialog[open] {
+    opacity: 1;
+
+    @starting-style {
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    dialog {
+      translate: 0 8px;
+      scale: 0.985;
+      transition-timing-function: ease-out;
+      transition-timing-function: linear(0, 0.55 20%, 1.012 55%, 1);
+    }
+
+    dialog[open] {
+      translate: 0 0;
+      scale: 1;
+
+      @starting-style {
+        translate: 0 8px;
+        scale: 0.985;
+      }
+    }
+  }
+
   dialog:modal {
     overscroll-behavior: contain;
   }
 
   dialog::backdrop {
-    background-color: rgb(20 19 17 / 0.55);
+    background-color: rgb(20 19 17 / 0);
     backdrop-filter: blur(2px);
     overflow: hidden;
     overscroll-behavior: contain;
+    transition-property: background-color, display, overlay;
+    transition-duration: 170ms;
+    transition-timing-function: ease-out;
+    transition-behavior: allow-discrete;
+  }
+
+  dialog[open]::backdrop {
+    background-color: rgb(20 19 17 / 0.55);
+
+    @starting-style {
+      background-color: rgb(20 19 17 / 0);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    dialog,
+    dialog::backdrop {
+      transition-duration: 0.1s;
+    }
   }
 }
 
@@ -217,6 +275,26 @@
   border-radius: 10px;
 }
 
+/* Warm tactile hero notice board surface (no grid lines or glowing borders) */
+.hero-board {
+  background-color: var(--color-surface);
+  background-image: radial-gradient(
+    120% 140% at 100% 0%,
+    color-mix(in srgb, var(--color-accent) 6%, transparent),
+    transparent 65%
+  );
+  box-shadow: 0 1px 0 color-mix(in srgb, #FFFFFF 75%, transparent) inset, var(--shadow-card);
+}
+
+.dark .hero-board {
+  background-image: radial-gradient(
+    120% 140% at 100% 0%,
+    color-mix(in srgb, var(--color-accent) 11%, transparent),
+    transparent 65%
+  );
+  box-shadow: 0 1px 0 rgba(255, 248, 235, 0.05) inset, var(--shadow-card);
+}
+
 /* Notice Board Card with 12px radius and 8px grid alignment */
 .notice-card {
   background-color: var(--color-surface);
@@ -225,6 +303,24 @@
   box-shadow: var(--shadow-card);
   content-visibility: auto;
   contain-intrinsic-size: auto 380px;
+}
+
+.notice-card-found {
+  border-top: 2.5px solid color-mix(in srgb, var(--color-found) 55%, var(--color-border));
+}
+
+.notice-card-lost {
+  border-top: 2.5px solid color-mix(in srgb, var(--color-lost) 65%, var(--color-border));
+}
+
+.notice-card-found:hover,
+.notice-card-found:focus-within {
+  border-top-color: var(--color-found);
+}
+
+.notice-card-lost:hover,
+.notice-card-lost:focus-within {
+  border-top-color: var(--color-lost);
 }
 
 /* Exempt above-the-fold LCP cards from deferred layout/paint per MWG guidance */
@@ -237,22 +333,135 @@
   box-shadow: var(--shadow-card-hover);
 }
 
+/* View Transitions API smooth tab cross-fade & sliding nav underline */
+.nav-active-indicator {
+  view-transition-name: active-nav-underline;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 160ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+::view-transition-group(active-nav-underline) {
+  animation-duration: 210ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .notice-card {
-    transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease, border-color 180ms ease;
+  }
+
+  .stamp-found,
+  .stamp-lost {
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .notice-card:hover .stamp-found,
+  .notice-card:hover .stamp-lost {
+    transform: rotate(0deg);
   }
 
   .btn-campus:hover {
     transform: translateY(-1px);
   }
+
+  .mg-hover-lift {
+    transition: translate 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .hero-board:hover .mg-hover-lift {
+    translate: 0 -2px;
+  }
+
+  /* Stagger cards 2..6 gently while keeping LCP card 1 instantaneous at opacity 1 */
+  .feed-grid > .notice-card:nth-child(2) {
+    animation: cardSettleIn 210ms cubic-bezier(0.22, 1, 0.36, 1) 25ms backwards;
+  }
+  .feed-grid > .notice-card:nth-child(3) {
+    animation: cardSettleIn 210ms cubic-bezier(0.22, 1, 0.36, 1) 50ms backwards;
+  }
+  .feed-grid > .notice-card:nth-child(4) {
+    animation: cardSettleIn 210ms cubic-bezier(0.22, 1, 0.36, 1) 75ms backwards;
+  }
+  .feed-grid > .notice-card:nth-child(5) {
+    animation: cardSettleIn 210ms cubic-bezier(0.22, 1, 0.36, 1) 100ms backwards;
+  }
+  .feed-grid > .notice-card:nth-child(6) {
+    animation: cardSettleIn 210ms cubic-bezier(0.22, 1, 0.36, 1) 125ms backwards;
+  }
+
+  .mg-draw-path {
+    stroke-dashoffset: 0;
+    animation: mgDrawLine 900ms cubic-bezier(0.22, 1, 0.36, 1) 120ms backwards;
+  }
+
+  .mg-card-left {
+    transform-origin: 38px 16px;
+    animation: mgCardPinLeft 420ms cubic-bezier(0.22, 1, 0.36, 1) 40ms backwards;
+  }
+
+  .mg-card-right {
+    transform-origin: 118px 14px;
+    animation: mgCardPinRight 420ms cubic-bezier(0.22, 1, 0.36, 1) 110ms backwards;
+  }
+
+  .mg-pop-badge {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: mgPopIn 340ms ease-out 420ms backwards;
+    animation-timing-function: linear(0, 0.55 25%, 1.06 60%, 1);
+  }
+
+  .mg-lens-sweep {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: mgLensSettle 750ms cubic-bezier(0.22, 1, 0.36, 1) 90ms backwards;
+  }
+
+  .dropdown-origin-tr {
+    transform-origin: top right;
+    animation: dropdownEnter 150ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  .dropdown-origin-tl {
+    transform-origin: top left;
+    animation: dropdownEnter 150ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  .skeleton-warm {
+    background-image: linear-gradient(
+      90deg,
+      transparent 0%,
+      color-mix(in srgb, var(--color-paper) 55%, #FFFFFF) 50%,
+      transparent 100%
+    );
+    background-size: 200% 100%;
+    animation: warmShimmer 1.8s ease-in-out infinite;
+  }
+
+  .dark .skeleton-warm {
+    background-image: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(255, 248, 235, 0.06) 50%,
+      transparent 100%
+    );
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    scroll-behavior: auto !important;
-    transition-duration: 0.01ms !important;
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+
+  .btn-campus:hover,
+  .btn-campus:active {
+    transform: none;
   }
 }
 
@@ -264,6 +473,92 @@
 
 .btn-campus:active {
   transform: scale(0.98);
+}
+
+@keyframes cardSettleIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes dropdownEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes mgDrawLine {
+  from {
+    stroke-dasharray: 120;
+    stroke-dashoffset: 120;
+  }
+  to {
+    stroke-dasharray: 4 4;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes mgCardPinLeft {
+  from {
+    opacity: 0;
+    transform: translate3d(-4px, 4px, 0) rotate(-6deg);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+}
+
+@keyframes mgCardPinRight {
+  from {
+    opacity: 0;
+    transform: translate3d(4px, 4px, 0) rotate(6deg);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+}
+
+@keyframes mgPopIn {
+  from {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes mgLensSettle {
+  from {
+    opacity: 0;
+    transform: translate3d(-12px, -6px, 0) rotate(-10deg) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes warmShimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
 }
 
 @keyframes tabFadeIn {
@@ -330,28 +625,30 @@
   }
 }
 
-.tab-fade-in {
-  animation: tabFadeIn 190ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-}
+@media (prefers-reduced-motion: no-preference) {
+  .tab-fade-in {
+    animation: tabFadeIn 190ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
 
-.tab-enter-forward {
-  animation: tabSlideForward 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-}
+  .tab-enter-forward {
+    animation: tabSlideForward 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
 
-.tab-enter-backward {
-  animation: tabSlideBackward 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-}
+  .tab-enter-backward {
+    animation: tabSlideBackward 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
 
-.modal-backdrop-enter {
-  animation: modalBackdropIn 140ms ease-out backwards;
-}
+  .modal-backdrop-enter {
+    animation: modalBackdropIn 140ms ease-out backwards;
+  }
 
-.modal-panel-enter {
-  animation: modalPanelIn 140ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-}
+  .modal-panel-enter {
+    animation: modalPanelIn 140ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
 
-.toast-enter {
-  animation: toastSlideIn 210ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  .toast-enter {
+    animation: toastSlideIn 210ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
 }
 
 input, select, textarea {
@@ -451,6 +748,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   dialog[open] {
     position: static !important;
     display: block !important;
+    opacity: 1 !important;
+    translate: none !important;
+    scale: none !important;
+    transform: none !important;
+    transition: none !important;
     width: 100% !important;
     max-width: 105mm !important;
     max-height: none !important;

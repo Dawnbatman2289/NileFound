@@ -70,10 +70,12 @@ export const ItemCardMedia: React.FC<{
   onSelectDetail,
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
+  const [imgLoaded, setImgLoaded] = useState(isLcpCandidate);
 
   useEffect(() => {
     setImgFailed(false);
-  }, [previewPhoto]);
+    setImgLoaded(isLcpCandidate);
+  }, [previewPhoto, isLcpCandidate]);
 
   const hasValidPreview = Boolean(
     previewPhoto &&
@@ -105,7 +107,7 @@ export const ItemCardMedia: React.FC<{
   if (hasValidPreview && previewPhoto && !lowDataMode) {
     const eagerLoad = isLcpCandidate || isAboveFold;
     return (
-      <div className="h-44 sm:h-48 w-full overflow-hidden bg-[#FAF6EF] dark:bg-[#141311] border-b border-[#C4BBAF] dark:border-[#3E3931] relative">
+      <div className="group h-44 sm:h-48 w-full overflow-hidden bg-[#FAF6EF] dark:bg-[#141311] border-b border-[#C4BBAF] dark:border-[#3E3931] relative">
         <button
           type="button"
           onClick={() => onSelectDetail(item)}
@@ -115,7 +117,9 @@ export const ItemCardMedia: React.FC<{
           <img
             src={previewPhoto}
             alt={item.title}
-            className="w-full h-full object-cover transition-transform duration-200 hover:scale-[1.01]"
+            className={`w-full h-full object-cover transition-[transform,opacity] duration-300 ease-out group-hover:scale-[1.02] ${
+              isLcpCandidate || imgLoaded ? 'opacity-100' : 'opacity-0'
+            }`}
             loading={eagerLoad ? 'eager' : 'lazy'}
             fetchPriority={isLcpCandidate ? 'high' : undefined}
             decoding="async"
@@ -123,6 +127,7 @@ export const ItemCardMedia: React.FC<{
             height={360}
             onLoad={(e) => {
               if (e.currentTarget.naturalWidth === 0) setImgFailed(true);
+              else setImgLoaded(true);
             }}
             onError={() => setImgFailed(true)}
           />

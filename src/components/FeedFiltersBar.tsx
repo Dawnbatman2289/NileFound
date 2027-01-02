@@ -12,6 +12,7 @@ import { CampusItem, ItemType } from '../types/index.ts';
 import { CATEGORIES, ITEM_EXPIRY_DAYS } from '../config/catalog.ts';
 import { NILE_LOCATION_GROUPS, OTHER_LOCATION_FILTER_VALUE } from '../config/locations.ts';
 import type { FeedSortOption, FeedStatusFilter } from '../utils/feedFilters.ts';
+import { runWithViewTransition } from '../utils/viewTransitions.ts';
 
 export interface WatchlistPreset {
   id: string;
@@ -224,7 +225,7 @@ export const FeedFiltersBar: React.FC<FeedFiltersBarProps> = ({
             onClick={() => setMobileFiltersOpen((prev) => !prev)}
             aria-expanded={mobileFiltersOpen}
             aria-controls="feed-advanced-filters"
-            className={`sm:hidden inline-flex items-center justify-center gap-1.5 px-3 min-h-[44px] min-w-[44px] rounded-[10px] border text-xs font-semibold cursor-pointer shrink-0 transition-colors ${
+            className={`sm:hidden inline-flex items-center justify-center gap-1.5 px-3 min-h-[44px] min-w-[44px] rounded-[10px] border text-xs font-semibold cursor-pointer shrink-0 transition-colors btn-campus ${
               mobileFiltersOpen || activeAdvancedFilterCount > 0
                 ? 'border-[#0F6E6E]/60 bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[var(--color-accent-ink)]'
                 : 'border-[#857C70] dark:border-[#787065] bg-[#FAF6EF] dark:bg-[#141311] text-[#1F1B16] dark:text-[#F5F1EA]'
@@ -248,7 +249,7 @@ export const FeedFiltersBar: React.FC<FeedFiltersBarProps> = ({
           <button
             type="button"
             aria-pressed={selectedType === 'all'}
-            onClick={() => onTypeChange('all')}
+            onClick={() => runWithViewTransition(() => onTypeChange('all'))}
             className={`px-2 sm:px-3 py-1.5 text-xs sm:text-sm font-medium rounded-[8px] transition-colors min-h-[44px] sm:min-h-[40px] cursor-pointer text-center whitespace-nowrap tabular-nums ${
               selectedType === 'all'
                 ? 'bg-white dark:bg-[#1E1C18] text-[#1F1B16] dark:text-[#F5F1EA] border border-[#857C70] dark:border-[#787065] shadow-xs font-semibold'
@@ -260,7 +261,7 @@ export const FeedFiltersBar: React.FC<FeedFiltersBarProps> = ({
           <button
             type="button"
             aria-pressed={selectedType === 'found'}
-            onClick={() => onTypeChange('found')}
+            onClick={() => runWithViewTransition(() => onTypeChange('found'))}
             className={`px-2 sm:px-3 py-1.5 text-xs sm:text-sm font-medium rounded-[8px] transition-colors min-h-[44px] sm:min-h-[40px] cursor-pointer text-center whitespace-nowrap tabular-nums ${
               selectedType === 'found'
                 ? 'bg-[#2F7D4F] text-white shadow-xs font-semibold'
@@ -272,7 +273,7 @@ export const FeedFiltersBar: React.FC<FeedFiltersBarProps> = ({
           <button
             type="button"
             aria-pressed={selectedType === 'lost'}
-            onClick={() => onTypeChange('lost')}
+            onClick={() => runWithViewTransition(() => onTypeChange('lost'))}
             className={`px-2 sm:px-3 py-1.5 text-xs sm:text-sm font-medium rounded-[8px] transition-colors min-h-[44px] sm:min-h-[40px] cursor-pointer text-center whitespace-nowrap tabular-nums ${
               selectedType === 'lost'
                 ? 'bg-[#E8A317] text-[#1F1B16] font-semibold shadow-xs'
@@ -286,7 +287,7 @@ export const FeedFiltersBar: React.FC<FeedFiltersBarProps> = ({
 
       {/* Quick-tap filter chips (edge-to-edge swipeable on mobile, 44px touch targets) */}
       <div
-        className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-3 px-3 sm:mx-0 sm:px-0"
+        className="flex items-center gap-1.5 overflow-x-auto no-scrollbar snap-x snap-proximity -mx-3 px-3 sm:mx-0 sm:px-0"
         role="group"
         aria-label="Quick filters"
       >
@@ -295,8 +296,8 @@ export const FeedFiltersBar: React.FC<FeedFiltersBarProps> = ({
             key={pill.id}
             type="button"
             aria-pressed={pill.active}
-            onClick={pill.apply}
-            className={`shrink-0 inline-flex items-center justify-center px-3 min-h-[44px] min-w-[44px] rounded-[10px] text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${
+            onClick={() => runWithViewTransition(pill.apply)}
+            className={`snap-start shrink-0 inline-flex items-center justify-center px-3 min-h-[44px] min-w-[44px] rounded-[10px] text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${
               pill.active
                 ? 'bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[var(--color-accent-ink)] border-[#0F6E6E]/50 font-semibold'
                 : 'bg-[#FAF6EF] dark:bg-[#141311] text-[#4A443C] dark:text-[#CEC7BB] border-[#C4BBAF] dark:border-[#3E3931] hover:border-[#857C70]'
@@ -310,7 +311,7 @@ export const FeedFiltersBar: React.FC<FeedFiltersBarProps> = ({
           <button
             type="button"
             onClick={onSaveWatchlist}
-            className="shrink-0 sm:ml-auto inline-flex items-center gap-1 px-3 min-h-[44px] rounded-[10px] text-xs font-semibold border border-dashed border-[#0F6E6E]/50 text-[var(--color-accent-ink)] hover:bg-[#E7F3F3]/60 dark:hover:bg-[#0D2D2D]/60 cursor-pointer whitespace-nowrap"
+            className="snap-start shrink-0 sm:ml-auto inline-flex items-center gap-1 px-3 min-h-[44px] rounded-[10px] text-xs font-semibold border border-dashed border-[#0F6E6E]/50 text-[var(--color-accent-ink)] hover:bg-[#E7F3F3]/60 dark:hover:bg-[#0D2D2D]/60 cursor-pointer whitespace-nowrap"
           >
             <BookmarkPlus className="w-3.5 h-3.5" />
             <span>Save Preset</span>
@@ -334,7 +335,7 @@ export const FeedFiltersBar: React.FC<FeedFiltersBarProps> = ({
               >
                 <button
                   type="button"
-                  onClick={() => onApplyWatchlist?.(preset)}
+                  onClick={() => runWithViewTransition(() => onApplyWatchlist?.(preset))}
                   className="px-2.5 min-h-[44px] text-xs font-medium text-[#1F1B16] dark:text-[#F5F1EA] hover:text-[var(--color-accent-ink)] cursor-pointer inline-flex items-center gap-1.5"
                 >
                   <span>{preset.label}</span>
@@ -363,7 +364,7 @@ export const FeedFiltersBar: React.FC<FeedFiltersBarProps> = ({
       {/* Collapsible on <sm, inline grid on sm+ */}
       <div
         id="feed-advanced-filters"
-        className={`${mobileFiltersOpen ? 'grid' : 'hidden'} sm:grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-3 border-t border-[#C4BBAF]/80 dark:border-[#3E3931]`}
+        className={`${mobileFiltersOpen ? 'grid tab-fade-in' : 'hidden'} sm:grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-3 border-t border-[#C4BBAF]/80 dark:border-[#3E3931]`}
       >
         <div>
           <label htmlFor="filter-category" className="block text-xs font-semibold text-[#4A443C] dark:text-[#CEC7BB] mb-1">

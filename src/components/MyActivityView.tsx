@@ -42,7 +42,9 @@ import { findMatchingItems } from '../utils/matching.ts';
 import { shouldCloseBackdropClick } from '../utils/modalFocus.ts';
 import { renderQrSvgDataUri } from '../utils/qrSvg.ts';
 import { buildItemShareUrl, buildWhatsAppHandoverFollowUpUrl } from '../utils/shareLinks.ts';
+import { runWithViewTransition } from '../utils/viewTransitions.ts';
 import { fetchItemsByIds, fetchUserAuthoredItems } from '../services/firestore/items.ts';
+import { EmptyBoardMotionGraphic } from './CampusMotionGraphics.tsx';
 import { CategoryIcon } from './CategoryIcon.tsx';
 import { ShareItemButtons } from './ShareItemButtons.tsx';
 
@@ -414,8 +416,7 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
     if (nextIdx !== null) {
       e.preventDefault();
       const next = order[nextIdx];
-      setSection(next);
-      tabRefs.current[next]?.focus();
+      runWithViewTransition(() => setSection(next), { focusTarget: () => tabRefs.current[next] });
     }
   };
 
@@ -506,7 +507,7 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
               aria-selected={selected}
               aria-controls={selected ? `activity-panel-${tab.id}` : undefined}
               tabIndex={selected ? 0 : -1}
-              onClick={() => setSection(tab.id)}
+              onClick={() => runWithViewTransition(() => setSection(tab.id))}
               onKeyDown={(e) => handleTabKeyDown(e, idx)}
               className={`relative inline-flex items-center justify-center sm:justify-start gap-1 sm:gap-2 px-1.5 sm:px-3.5 py-2.5 min-h-[44px] text-xs sm:text-sm font-medium whitespace-nowrap cursor-pointer transition-colors ${
                 selected
@@ -540,7 +541,7 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
               {[0, 1].map((idx) => (
                 <div
                   key={idx}
-                  className="p-4 rounded-[14px] border border-[#C4BBAF] dark:border-[#3E3931] bg-white dark:bg-[#1E1C18] space-y-3 animate-pulse"
+                  className="p-4 rounded-[14px] border border-[#C4BBAF] dark:border-[#3E3931] bg-white dark:bg-[#1E1C18] space-y-3 skeleton-warm"
                 >
                   <div className="flex justify-between">
                     <div className="h-5 w-16 rounded bg-[#E6DFD3] dark:bg-[#2E2A24]" />
@@ -553,7 +554,8 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
               ))}
             </div>
           ) : myReports.length === 0 ? (
-            <div className="p-8 text-center rounded-[14px] border border-dashed border-[#C4BBAF] dark:border-[#3E3931] bg-white/70 dark:bg-[#1E1C18]/70 space-y-2">
+            <div className="p-8 text-center rounded-[14px] border border-dashed border-[#C4BBAF] dark:border-[#3E3931] bg-white/70 dark:bg-[#1E1C18]/70 space-y-3">
+              <EmptyBoardMotionGraphic />
               <p className="font-medium text-sm">You haven&apos;t posted any lost or found reports yet.</p>
               <p className="text-xs text-[#5C554C] dark:text-[#A8A095]">
                 Post a found item or missing-item alert to help reunite campus belongings.
@@ -696,7 +698,8 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
           className="space-y-3 no-print"
         >
           {myOutgoingClaims.length === 0 ? (
-            <div className="p-8 text-center rounded-[14px] border border-dashed border-[#C4BBAF] dark:border-[#3E3931] bg-white/70 dark:bg-[#1E1C18]/70 space-y-2">
+            <div className="p-8 text-center rounded-[14px] border border-dashed border-[#C4BBAF] dark:border-[#3E3931] bg-white/70 dark:bg-[#1E1C18]/70 space-y-3">
+              <EmptyBoardMotionGraphic />
               <p className="font-medium text-sm">You haven&apos;t submitted any ownership claims yet.</p>
               <p className="text-xs text-[#5C554C] dark:text-[#A8A095]">
                 Browse the Campus Feed to claim a found item that belongs to you.
@@ -821,7 +824,8 @@ export const MyActivityView: React.FC<MyActivityViewProps> = ({
           className="space-y-3 no-print"
         >
           {activeChats.length === 0 ? (
-            <div className="p-8 text-center rounded-[14px] border border-dashed border-[#C4BBAF] dark:border-[#3E3931] bg-white/70 dark:bg-[#1E1C18]/70 space-y-2">
+            <div className="p-8 text-center rounded-[14px] border border-dashed border-[#C4BBAF] dark:border-[#3E3931] bg-white/70 dark:bg-[#1E1C18]/70 space-y-3">
+              <EmptyBoardMotionGraphic />
               <p className="font-medium text-sm">No active handover chats right now.</p>
               <p className="text-xs text-[#5C554C] dark:text-[#A8A095]">
                 Chats open automatically when a claim is pending or approved on one of your items.

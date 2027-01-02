@@ -69,3 +69,12 @@ test('src/ contains zero legacy low-contrast #199595 dark teal occurrences', () 
 
   assert.deepEqual(violations, []);
 });
+
+test('src/index.css uses case-by-case reduced motion and top-layer @starting-style transitions', () => {
+  const css = readFileSync('src/index.css', 'utf8');
+  assert.doesNotMatch(css, /animation-duration:\s*0\.01ms/i);
+  assert.match(css, /@starting-style/);
+  assert.match(css, /transition-behavior:\s*allow-discrete/);
+  assert.match(css, /prefers-reduced-motion:\s*no-preference/);
+  assert.match(css, /prefers-reduced-motion:\s*reduce/);
+});

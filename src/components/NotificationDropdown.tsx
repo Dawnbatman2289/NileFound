@@ -124,7 +124,7 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({
     <div
       ref={dropdownRef}
       tabIndex={-1}
-      className="fixed left-3 right-3 top-[var(--notif-top,102px)] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 sm:max-w-sm bg-white dark:bg-[#1E1C18] text-[#1F1B16] dark:text-[#F5F1EA] rounded-[12px] shadow-xl border border-[#C4BBAF] dark:border-[#3E3931] z-50 overflow-hidden flex flex-col min-w-0 outline-none"
+      className="dropdown-origin-tr fixed left-3 right-3 top-[var(--notif-top,102px)] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 sm:max-w-sm bg-white dark:bg-[#1E1C18] text-[#1F1B16] dark:text-[#F5F1EA] rounded-[12px] shadow-xl border border-[#C4BBAF] dark:border-[#3E3931] z-50 overflow-hidden flex flex-col min-w-0 outline-none"
       style={{ '--notif-top': `${mobileTopPx}px`, maxHeight: 'calc(100dvh - 7.5rem)' } as React.CSSProperties}
       role="region"
       aria-label="Campus Notifications"

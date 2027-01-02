@@ -10,6 +10,8 @@ import React from 'react';
 import { Shield, Check, AlertCircle } from 'lucide-react';
 import { DemoPersonaOption, User } from '../types/index.ts';
 import { useLoginAuth } from '../hooks/useLoginAuth.ts';
+import { runWithViewTransition } from '../utils/viewTransitions.ts';
+import { CampusShieldGraphic } from './CampusMotionGraphics.tsx';
 import { SignedInCard } from './login/SignedInCard.tsx';
 import { InboxVerificationCard } from './login/InboxVerificationCard.tsx';
 
@@ -65,13 +67,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           </div>
 
           <div className="p-4 sm:p-8 space-y-5 sm:space-y-6">
-            <div className="space-y-1.5 text-left">
-              <h1 className="font-serif text-lg sm:text-xl font-bold text-[#1F1B16] dark:text-[#F5F1EA] tracking-tight">
-                Sign in to your campus account
-              </h1>
-              <p className="text-sm text-[#4A443C] dark:text-[#CEC7BB] leading-relaxed">
-                Sign in with your verified @nileuniversity.edu.ng email to report, search, and claim lost or found items.
-              </p>
+            <div className="flex items-start gap-3.5 text-left">
+              <CampusShieldGraphic />
+              <div className="space-y-1.5 min-w-0">
+                <h1 className="font-serif text-lg sm:text-xl font-bold text-[#1F1B16] dark:text-[#F5F1EA] tracking-tight">
+                  Sign in to your campus account
+                </h1>
+                <p className="text-sm text-[#4A443C] dark:text-[#CEC7BB] leading-relaxed">
+                  Sign in with your verified @nileuniversity.edu.ng email to report, search, and claim lost or found items.
+                </p>
+              </div>
             </div>
 
             {displayError && (
@@ -141,7 +146,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   </button>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                    <button type="button" onClick={() => { authState.clearFeedback(); authState.setMode(authState.mode === 'sign-up' ? 'sign-in' : 'sign-up'); }} className="text-[var(--color-accent-ink)] underline cursor-pointer min-h-[44px]">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        runWithViewTransition(() => {
+                          authState.clearFeedback();
+                          authState.setMode(authState.mode === 'sign-up' ? 'sign-in' : 'sign-up');
+                        })
+                      }
+                      className="text-[var(--color-accent-ink)] underline cursor-pointer min-h-[44px]"
+                    >
                       {authState.mode === 'sign-up' ? 'Already have an account? Sign in' : 'Create an account'}
                     </button>
                     {authState.mode === 'sign-in' && (

@@ -26,6 +26,8 @@ import {
   Building2,
 } from 'lucide-react';
 import { User, CampusNotification, ThemeMode } from '../types/index.ts';
+import { runWithViewTransition } from '../utils/viewTransitions.ts';
+import { BrandStampMark } from './CampusMotionGraphics.tsx';
 import { NotificationDropdown } from './NotificationDropdown.tsx';
 
 export type AppTab = 'feed' | 'activity' | 'admin' | 'login';
@@ -213,10 +215,11 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div className="flex items-center gap-2.5 min-w-0 shrink-0">
           <button
             type="button"
-            onClick={() => setActiveTab('feed')}
+            onClick={() => runWithViewTransition(() => setActiveTab('feed'))}
             className="flex items-center gap-2 min-h-[44px] text-left cursor-pointer rounded-[8px] pr-1"
             aria-label="NileFound Campus Board home"
           >
+            <BrandStampMark />
             <span className="font-serif font-bold text-lg sm:text-xl leading-none tracking-tight text-[#1F1B16] dark:text-[#F5F1EA] whitespace-nowrap">
               NileFound
             </span>
@@ -285,7 +288,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   ref={themePanelRef}
                   role="region"
                   aria-label="Theme options"
-                  className="absolute right-0 top-full mt-2 w-44 rounded-[12px] border border-[#C4BBAF] dark:border-[#3E3931] bg-white dark:bg-[#1E1C18] shadow-lg p-1.5 z-50 space-y-0.5"
+                  className="dropdown-origin-tr absolute right-0 top-full mt-2 w-44 rounded-[12px] border border-[#C4BBAF] dark:border-[#3E3931] bg-white dark:bg-[#1E1C18] shadow-lg p-1.5 z-50 space-y-0.5"
                 >
                   {THEME_OPTIONS.map((opt) => (
                     <button
@@ -350,7 +353,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {!currentUser ? (
             <button
               type="button"
-              onClick={() => setActiveTab('login')}
+              onClick={() => runWithViewTransition(() => setActiveTab('login'))}
               className="flex items-center gap-1.5 bg-white dark:bg-[#1E1C18] hover:bg-[#F5EFE4] dark:hover:bg-[#28241F] text-[#1F1B16] dark:text-[#F5F1EA] px-3 sm:px-3.5 py-2 rounded-[10px] text-sm font-medium border border-[#857C70] dark:border-[#787065] transition-colors min-h-[44px] cursor-pointer btn-campus whitespace-nowrap"
             >
               <UserIcon className="w-4 h-4 text-[#4A443C] dark:text-[#CEC7BB]" />
@@ -360,7 +363,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setActiveTab(canAccessAdmin ? 'admin' : 'activity')}
+                onClick={() => runWithViewTransition(() => setActiveTab(canAccessAdmin ? 'admin' : 'activity'))}
                 className="flex items-center gap-2 bg-white dark:bg-[#1E1C18] hover:bg-[#F5EFE4] dark:hover:bg-[#28241F] text-[#1F1B16] dark:text-[#F5F1EA] px-2 sm:px-3 py-1.5 rounded-[10px] text-sm font-medium border border-[#857C70] dark:border-[#787065] transition-colors min-h-[44px] min-w-[44px] justify-center cursor-pointer btn-campus"
                 title={canAccessAdmin ? 'Open Operations Desk' : 'View My Activity'}
                 aria-label={canAccessAdmin ? `Account ${currentUser.name}: Open Operations Desk` : `Account ${currentUser.name}: View My Activity`}
@@ -418,7 +421,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 ref={overflowPanelRef}
                 role="region"
                 aria-label="Quick settings and options"
-                className="fixed right-3 top-[58px] w-64 max-w-[calc(100vw-24px)] rounded-[12px] border border-[#C4BBAF] dark:border-[#3E3931] bg-white dark:bg-[#1E1C18] shadow-xl p-2 z-50 space-y-2"
+                className="dropdown-origin-tr fixed right-3 top-[58px] w-64 max-w-[calc(100vw-24px)] rounded-[12px] border border-[#C4BBAF] dark:border-[#3E3931] bg-white dark:bg-[#1E1C18] shadow-xl p-2 z-50 space-y-2"
               >
                 {!isOnline && (
                   <div className="px-2.5 py-1.5 rounded-[8px] bg-[#FEF7E9] dark:bg-[#2B210A] text-[#7A5000] dark:text-[#F9CF7C] text-xs font-medium flex items-center gap-2">
@@ -555,47 +558,53 @@ export const Navbar: React.FC<NavbarProps> = ({
       <nav aria-label="Primary navigation" className="max-w-7xl mx-auto px-3 sm:px-4 h-11 flex items-center gap-3 sm:gap-5 overflow-x-auto no-scrollbar text-sm border-t border-[#C4BBAF]/80 dark:border-[#3E3931]">
         <button
           type="button"
-          onClick={() => setActiveTab('feed')}
+          onClick={() => runWithViewTransition(() => setActiveTab('feed'))}
           aria-current={activeTab === 'feed' ? 'page' : undefined}
-          className={`flex items-center gap-1.5 border-b-2 font-medium whitespace-nowrap transition-colors min-h-[44px] cursor-pointer shrink-0 ${
+          className={`relative flex items-center gap-1.5 font-medium whitespace-nowrap transition-colors min-h-[44px] cursor-pointer shrink-0 ${
             activeTab === 'feed'
-              ? 'border-[#0F6E6E] dark:border-[#3BB5B5] text-[var(--color-accent-ink)] font-bold'
-              : 'border-transparent text-[#4A443C] dark:text-[#CEC7BB] hover:text-[#1F1B16] dark:hover:text-[#F5F1EA]'
+              ? 'text-[var(--color-accent-ink)] font-bold'
+              : 'text-[#4A443C] dark:text-[#CEC7BB] hover:text-[#1F1B16] dark:hover:text-[#F5F1EA]'
           }`}
         >
           <Search className="w-4 h-4 shrink-0" />
           <span>
             <span className="hidden sm:inline">Campus </span>Feed
           </span>
+          {activeTab === 'feed' && (
+            <span aria-hidden="true" className="nav-active-indicator absolute inset-x-0 bottom-0 h-[2.5px] rounded-full bg-[#0F6E6E] dark:bg-[#3BB5B5]" />
+          )}
         </button>
 
         {currentUser && (
           <button
             type="button"
-            onClick={() => setActiveTab('activity')}
+            onClick={() => runWithViewTransition(() => setActiveTab('activity'))}
             aria-current={activeTab === 'activity' ? 'page' : undefined}
-            className={`flex items-center gap-1.5 border-b-2 font-medium whitespace-nowrap transition-colors min-h-[44px] cursor-pointer shrink-0 ${
+            className={`relative flex items-center gap-1.5 font-medium whitespace-nowrap transition-colors min-h-[44px] cursor-pointer shrink-0 ${
               activeTab === 'activity'
-                ? 'border-[#0F6E6E] dark:border-[#3BB5B5] text-[var(--color-accent-ink)] font-bold'
-                : 'border-transparent text-[#4A443C] dark:text-[#CEC7BB] hover:text-[#1F1B16] dark:hover:text-[#F5F1EA]'
+                ? 'text-[var(--color-accent-ink)] font-bold'
+                : 'text-[#4A443C] dark:text-[#CEC7BB] hover:text-[#1F1B16] dark:hover:text-[#F5F1EA]'
             }`}
           >
             <ClipboardList className="w-4 h-4 shrink-0" />
             <span>
               <span className="hidden sm:inline">My </span>Activity
             </span>
+            {activeTab === 'activity' && (
+              <span aria-hidden="true" className="nav-active-indicator absolute inset-x-0 bottom-0 h-[2.5px] rounded-full bg-[#0F6E6E] dark:bg-[#3BB5B5]" />
+            )}
           </button>
         )}
 
         {canAccessAdmin && (
           <button
             type="button"
-            onClick={() => setActiveTab('admin')}
+            onClick={() => runWithViewTransition(() => setActiveTab('admin'))}
             aria-current={activeTab === 'admin' ? 'page' : undefined}
-            className={`flex items-center gap-1.5 border-b-2 font-medium whitespace-nowrap transition-colors min-h-[44px] cursor-pointer shrink-0 ${
+            className={`relative flex items-center gap-1.5 font-medium whitespace-nowrap transition-colors min-h-[44px] cursor-pointer shrink-0 ${
               activeTab === 'admin'
-                ? 'border-[#0F6E6E] dark:border-[#3BB5B5] text-[var(--color-accent-ink)] font-bold'
-                : 'border-transparent text-[#4A443C] dark:text-[#CEC7BB] hover:text-[#1F1B16] dark:hover:text-[#F5F1EA]'
+                ? 'text-[var(--color-accent-ink)] font-bold'
+                : 'text-[#4A443C] dark:text-[#CEC7BB] hover:text-[#1F1B16] dark:hover:text-[#F5F1EA]'
             }`}
           >
             <KeyRound className="w-4 h-4 text-[var(--color-accent-ink)] shrink-0" />
@@ -606,6 +615,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span className="bg-[#E8A317] text-[#1F1B16] font-sans text-xs px-1.5 py-0.5 rounded-full font-bold tabular-nums">
                 {pendingClaimsCount}
               </span>
+            )}
+            {activeTab === 'admin' && (
+              <span aria-hidden="true" className="nav-active-indicator absolute inset-x-0 bottom-0 h-[2.5px] rounded-full bg-[#0F6E6E] dark:bg-[#3BB5B5]" />
             )}
           </button>
         )}
