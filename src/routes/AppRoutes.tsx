@@ -18,14 +18,14 @@ const LoginPage = lazy(() => import('../components/LoginPage.tsx').then((m) => (
 const FeedLoadingSkeleton: React.FC = () => (
   <div role="status" aria-live="polite" className="space-y-5">
     <span className="sr-only">Loading Nile University campus notice board…</span>
-    <div className="rounded-[12px] border border-[#C4BBAF] dark:border-[#3E3931] bg-white dark:bg-[#1E1C18] p-4 sm:p-5 animate-pulse flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="rounded-[12px] border border-[#C4BBAF] dark:border-[#3E3931] bg-white dark:bg-[#1E1C18] p-4 sm:p-5 skeleton-warm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div className="space-y-2 flex-1">
         <div className="h-5 w-48 rounded bg-[#EAE3D7] dark:bg-[#28241F]" />
         <div className="h-4 w-72 max-w-full rounded bg-[#F0EAE0] dark:bg-[#24211D]" />
       </div>
       <div className="h-11 w-32 rounded-[10px] bg-[#EAE3D7] dark:bg-[#28241F] shrink-0" />
     </div>
-    <div className="rounded-[12px] border border-[#C4BBAF] dark:border-[#3E3931] bg-white dark:bg-[#1E1C18] p-3.5 animate-pulse flex gap-2">
+    <div className="rounded-[12px] border border-[#C4BBAF] dark:border-[#3E3931] bg-white dark:bg-[#1E1C18] p-3.5 skeleton-warm flex gap-2">
       <div className="h-11 flex-1 rounded-[10px] bg-[#F0EAE0] dark:bg-[#24211D]" />
       <div className="h-11 w-28 sm:w-44 rounded-[10px] bg-[#EAE3D7] dark:bg-[#28241F] shrink-0" />
     </div>
@@ -33,7 +33,7 @@ const FeedLoadingSkeleton: React.FC = () => (
       {[0, 1, 2].map((idx) => (
         <div
           key={idx}
-          className="rounded-[12px] border border-[#C4BBAF] dark:border-[#3E3931] bg-white dark:bg-[#1E1C18] overflow-hidden animate-pulse"
+          className="rounded-[12px] border border-[#C4BBAF] dark:border-[#3E3931] bg-white dark:bg-[#1E1C18] overflow-hidden skeleton-warm"
         >
           <div className="h-40 bg-[#EAE3D7] dark:bg-[#28241F]" />
           <div className="p-4 space-y-3">

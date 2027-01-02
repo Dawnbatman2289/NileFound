@@ -12,6 +12,7 @@ import { CampusItem, ItemType } from '../types/index.ts';
 import { CATEGORIES, ITEM_EXPIRY_DAYS } from '../config/catalog.ts';
 import { NILE_LOCATION_GROUPS, OTHER_LOCATION_FILTER_VALUE } from '../config/locations.ts';
 import type { FeedSortOption, FeedStatusFilter } from '../utils/feedFilters.ts';
+import { runWithViewTransition } from '../utils/viewTransitions.ts';
 
 export interface WatchlistPreset {
   id: string;
@@ -227,7 +228,7 @@ export const FeedFiltersBar: React.FC<FeedFiltersBarProps> = ({
             <button
               type="button"
               aria-pressed={selectedType === 'all'}
-              onClick={() => onTypeChange('all')}
+              onClick={() => runWithViewTransition(() => onTypeChange('all'))}
               className={`px-2 sm:px-3 py-1.5 text-xs sm:text-sm font-medium rounded-[8px] transition-colors min-h-[40px] cursor-pointer text-center whitespace-nowrap ${
                 selectedType === 'all'
                   ? 'bg-white dark:bg-[#1E1C18] text-[#1F1B16] dark:text-[#F5F1EA] border border-[#857C70] dark:border-[#787065] shadow-xs font-semibold'
@@ -239,7 +240,7 @@ export const FeedFiltersBar: React.FC<FeedFiltersBarProps> = ({
             <button
               type="button"
               aria-pressed={selectedType === 'found'}
-              onClick={() => onTypeChange('found')}
+              onClick={() => runWithViewTransition(() => onTypeChange('found'))}
               className={`px-2 sm:px-3 py-1.5 text-xs sm:text-sm font-medium rounded-[8px] transition-colors min-h-[40px] cursor-pointer text-center whitespace-nowrap ${
                 selectedType === 'found'
                   ? 'bg-[#2F7D4F] text-white shadow-xs font-semibold'
@@ -251,7 +252,7 @@ export const FeedFiltersBar: React.FC<FeedFiltersBarProps> = ({
             <button
               type="button"
               aria-pressed={selectedType === 'lost'}
-              onClick={() => onTypeChange('lost')}
+              onClick={() => runWithViewTransition(() => onTypeChange('lost'))}
               className={`px-2 sm:px-3 py-1.5 text-xs sm:text-sm font-medium rounded-[8px] transition-colors min-h-[40px] cursor-pointer text-center whitespace-nowrap ${
                 selectedType === 'lost'
                   ? 'bg-[#E8A317] text-[#1F1B16] font-semibold shadow-xs'
@@ -267,7 +268,7 @@ export const FeedFiltersBar: React.FC<FeedFiltersBarProps> = ({
             onClick={() => setMobileFiltersOpen((prev) => !prev)}
             aria-expanded={mobileFiltersOpen}
             aria-controls="feed-advanced-filters"
-            className="sm:hidden inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-[10px] border border-[#857C70] dark:border-[#787065] bg-[#FAF6EF] dark:bg-[#141311] text-xs font-semibold text-[#1F1B16] dark:text-[#F5F1EA] cursor-pointer shrink-0"
+            className="sm:hidden inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-[10px] border border-[#857C70] dark:border-[#787065] bg-[#FAF6EF] dark:bg-[#141311] text-xs font-semibold text-[#1F1B16] dark:text-[#F5F1EA] cursor-pointer shrink-0 btn-campus"
           >
             <Filter className="w-3.5 h-3.5" />
             <span>Filters</span>
@@ -281,14 +282,14 @@ export const FeedFiltersBar: React.FC<FeedFiltersBarProps> = ({
       </div>
 
       {/* Quick-tap filter pills */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="Quick filters">
+      <div className="flex items-center gap-1.5 overflow-x-auto snap-x snap-proximity pb-0.5" role="group" aria-label="Quick filters">
         {quickPills.map((pill) => (
           <button
             key={pill.id}
             type="button"
             aria-pressed={pill.active}
-            onClick={pill.apply}
-            className={`shrink-0 px-3 min-h-[38px] rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+            onClick={() => runWithViewTransition(pill.apply)}
+            className={`snap-start shrink-0 px-3 min-h-[38px] rounded-full text-xs font-medium border transition-colors cursor-pointer ${
               pill.active
                 ? 'bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[var(--color-accent-ink)] border-[#0F6E6E]/50 font-semibold'
                 : 'bg-[#FAF6EF] dark:bg-[#141311] text-[#4A443C] dark:text-[#CEC7BB] border-[#C4BBAF] dark:border-[#3E3931] hover:border-[#857C70]'
@@ -302,7 +303,7 @@ export const FeedFiltersBar: React.FC<FeedFiltersBarProps> = ({
           <button
             type="button"
             onClick={onSaveWatchlist}
-            className="shrink-0 ml-auto inline-flex items-center gap-1 px-3 min-h-[38px] rounded-full text-xs font-semibold border border-dashed border-[#0F6E6E]/50 text-[var(--color-accent-ink)] hover:bg-[#E7F3F3]/60 dark:hover:bg-[#0D2D2D]/60 cursor-pointer"
+            className="snap-start shrink-0 ml-auto inline-flex items-center gap-1 px-3 min-h-[38px] rounded-full text-xs font-semibold border border-dashed border-[#0F6E6E]/50 text-[var(--color-accent-ink)] hover:bg-[#E7F3F3]/60 dark:hover:bg-[#0D2D2D]/60 cursor-pointer"
           >
             <BookmarkPlus className="w-3.5 h-3.5" />
             <span>Save Preset</span>
@@ -326,7 +327,7 @@ export const FeedFiltersBar: React.FC<FeedFiltersBarProps> = ({
               >
                 <button
                   type="button"
-                  onClick={() => onApplyWatchlist?.(preset)}
+                  onClick={() => runWithViewTransition(() => onApplyWatchlist?.(preset))}
                   className="px-2.5 min-h-[34px] text-xs font-medium text-[#1F1B16] dark:text-[#F5F1EA] hover:text-[var(--color-accent-ink)] cursor-pointer inline-flex items-center gap-1.5"
                 >
                   <span>{preset.label}</span>
@@ -355,7 +356,7 @@ export const FeedFiltersBar: React.FC<FeedFiltersBarProps> = ({
       {/* Collapsible on <sm, inline grid on sm+ */}
       <div
         id="feed-advanced-filters"
-        className={`${mobileFiltersOpen ? 'grid' : 'hidden'} sm:grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-3 border-t border-[#C4BBAF]/80 dark:border-[#3E3931]`}
+        className={`${mobileFiltersOpen ? 'grid tab-fade-in' : 'hidden'} sm:grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-3 border-t border-[#C4BBAF]/80 dark:border-[#3E3931]`}
       >
         <div>
           <label htmlFor="filter-category" className="block text-xs font-semibold text-[#4A443C] dark:text-[#CEC7BB] mb-1">

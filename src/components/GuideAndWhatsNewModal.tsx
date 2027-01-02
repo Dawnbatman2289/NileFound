@@ -11,6 +11,7 @@ import { X, Compass, Sparkles, ArrowRight, ArrowLeft, CheckCircle2, Lightbulb } 
 import { ONBOARDING_STEPS, RELEASE_NOTES, type ReleaseFeatureItem } from '../config/whatsNew.ts';
 import { shouldCloseBackdropClick } from '../utils/modalFocus.ts';
 import { CampusInfoCard } from './CampusInfoCard.tsx';
+import { OnboardingStepGraphic } from './CampusMotionGraphics.tsx';
 
 export type GuideModalTab = 'onboarding' | 'whats_new';
 
@@ -191,7 +192,7 @@ export const GuideAndWhatsNewModal: React.FC<GuideAndWhatsNewModalProps> = ({
                     className="flex-1 min-h-[44px] flex items-center cursor-pointer"
                   >
                     <span
-                      className={`h-2 w-full rounded-full transition-colors ${
+                      className={`h-2 w-full rounded-full transition-[background-color,transform] duration-300 ${
                         i <= stepIdx ? 'bg-[#0F6E6E] dark:bg-[#3BB5B5]' : 'bg-[#D8D0C5] dark:bg-[#3E3931]'
                       }`}
                     />
@@ -200,6 +201,7 @@ export const GuideAndWhatsNewModal: React.FC<GuideAndWhatsNewModalProps> = ({
               </div>
 
               <div className="p-4 rounded-[12px] border border-[#C4BBAF] dark:border-[#3E3931] bg-white dark:bg-[#141311] space-y-3">
+                <OnboardingStepGraphic key={currentStep.step} step={currentStep.step} />
                 <div className="flex items-start gap-2.5">
                   <span className="w-7 h-7 shrink-0 rounded-full bg-[#E7F3F3] dark:bg-[#0D2D2D] text-[var(--color-accent-ink)] font-bold text-xs flex items-center justify-center border border-[#0F6E6E]/25 mt-0.5">
                     {currentStep.step}
