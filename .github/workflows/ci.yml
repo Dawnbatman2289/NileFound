@@ -1,3 +1,5 @@
+# Note: Any PR introducing major user-facing changes must also update
+# src/config/whatsNew.ts (RELEASE_NOTES + CURRENT_RELEASE_VERSION).
 name: CI
 
 on:

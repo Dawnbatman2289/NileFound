@@ -140,7 +140,7 @@ App Check is optional on the Spark plan and remains disabled unless configured.
 
 ## Contributing
 
-Use focused patches, keep changes within the Spark ($0) tier, preserve security rules (author `firestore.rules` changes carefully with emulator tests), and never commit secrets or personal data.
+Use focused patches, keep changes within the Spark ($0) tier, preserve security rules (author `firestore.rules` changes carefully with emulator tests), and never commit secrets or personal data. Whenever you make major user-facing changes, update `RELEASE_NOTES` and bump `CURRENT_RELEASE_VERSION` in `src/config/whatsNew.ts` before merging.
 
 ## License
 

@@ -27,8 +27,8 @@ try {
     tabManager: persistentMultipleTabManager(),
   });
   firestore = firebaseConfig.firestoreDatabaseId
-    ? initializeFirestore(app, { localCache, experimentalAutoDetectLongPolling: true }, firebaseConfig.firestoreDatabaseId)
-    : initializeFirestore(app, { localCache, experimentalAutoDetectLongPolling: true });
+    ? initializeFirestore(app, { localCache, experimentalForceLongPolling: true }, firebaseConfig.firestoreDatabaseId)
+    : initializeFirestore(app, { localCache, experimentalForceLongPolling: true });
 } catch (initError: unknown) {
   console.warn('[NileFound] Persistent Firestore cache unavailable, falling back:', initError);
   firestore = firebaseConfig.firestoreDatabaseId

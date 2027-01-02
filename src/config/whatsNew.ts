@@ -26,7 +26,7 @@ export function resolveSafeFeedbackUrl(raw?: string | null): string {
 }
 
 /** Bump this string whenever you add a new entry to RELEASE_NOTES. */
-export const CURRENT_RELEASE_VERSION = '2026.12.2';
+export const CURRENT_RELEASE_VERSION = '2027.01.1';
 
 /** Set VITE_FEEDBACK_URL in .env to point to a Google Form; falls back to GitHub Issues. */
 export const PILOT_FEEDBACK_URL = resolveSafeFeedbackUrl(
@@ -81,6 +81,31 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
     version: CURRENT_RELEASE_VERSION,
+    date: 'January 2027',
+    headline: 'Mobile-First Redesign, Calm Motion & Offline Resilience',
+    items: [
+      {
+        title: 'Cleaner Mobile Layout & Bottom Sheets',
+        badge: 'Improved',
+        summary: 'Redesigned navigation tabs, search and filter bars, item cards, and Operations Desk actions so everything fits 360px phones cleanly without clipping or horizontal scrolling.',
+        howToUse: 'Open NileFound on your phone to browse item cards right away, tap any item for a bottom-sheet view, and use light or dark mode comfortably with one thumb.',
+      },
+      {
+        title: 'Campus Illustrations & Smooth Transitions',
+        badge: 'New',
+        summary: 'Added bespoke campus notice-board illustrations across the header, onboarding guide, and empty states, plus gentle view transitions that honor reduced-motion settings.',
+        howToUse: 'Browse tabs or open How to Use from the menu to see the updated visual guide.',
+      },
+      {
+        title: 'Stronger Weak-Signal & Offline Recovery',
+        badge: 'Improved',
+        summary: 'Dialogs and tabs now automatically retry brief mobile-data drops without blanking your screen, and Firestore uses long polling for more reliable campus Wi-Fi sync.',
+        howToUse: 'Keep browsing or drafting reports on spotty campus data. If a dialog cannot load offline, your current screen stays open safely.',
+      },
+    ],
+  },
+  {
+    version: '2026.12.2',
     date: 'December 2026',
     headline: 'Verified Campus Map, Faster Matching & Officer Desk Tools',
     items: [

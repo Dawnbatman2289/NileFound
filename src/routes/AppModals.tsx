@@ -5,24 +5,51 @@
  * Lazy modal portals and live notification toast rendering.
  */
 
-import React, { lazy, Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle, X } from 'lucide-react';
 import { NotificationToast } from '../components/NotificationToast.tsx';
 import { FeedDetailModal } from '../components/FeedDetailModal.tsx';
+import { reportError } from '../components/ErrorBoundary.tsx';
 import { useAppContext } from '../providers/AppContext.tsx';
+import { lazyWithRetry } from '../utils/lazyWithRetry.ts';
 import type { CampusItem } from '../types/index.ts';
 
-const PrivacyModal = lazy(() => import('../components/PrivacyModal.tsx').then((m) => ({ default: m.PrivacyModal })));
-const GuideAndWhatsNewModal = lazy(() =>
-  import('../components/GuideAndWhatsNewModal.tsx').then((m) => ({ default: m.GuideAndWhatsNewModal }))
+const PrivacyModal = lazyWithRetry(() => import('../components/PrivacyModal.tsx'), (m) => m.PrivacyModal);
+const GuideAndWhatsNewModal = lazyWithRetry(
+  () => import('../components/GuideAndWhatsNewModal.tsx'),
+  (m) => m.GuideAndWhatsNewModal
 );
-const ReportModal = lazy(() => import('../components/ReportModal.tsx').then((m) => ({ default: m.ReportModal })));
-const EditItemModal = lazy(() => import('../components/EditItemModal.tsx').then((m) => ({ default: m.EditItemModal })));
-const ClaimModal = lazy(() => import('../components/ClaimModal.tsx').then((m) => ({ default: m.ClaimModal })));
-const ClaimChatModal = lazy(() => import('../components/ClaimChatModal.tsx').then((m) => ({ default: m.ClaimChatModal })));
-const CommandPalette = lazy(() => import('../components/CommandPalette.tsx').then((m) => ({ default: m.CommandPalette })));
-const CampusInfoModal = lazy(() => import('../components/CampusInfoCard.tsx').then((m) => ({ default: m.CampusInfoModal })));
+const ReportModal = lazyWithRetry(() => import('../components/ReportModal.tsx'), (m) => m.ReportModal);
+const EditItemModal = lazyWithRetry(() => import('../components/EditItemModal.tsx'), (m) => m.EditItemModal);
+const ClaimModal = lazyWithRetry(() => import('../components/ClaimModal.tsx'), (m) => m.ClaimModal);
+const ClaimChatModal = lazyWithRetry(() => import('../components/ClaimChatModal.tsx'), (m) => m.ClaimChatModal);
+const CommandPalette = lazyWithRetry(() => import('../components/CommandPalette.tsx'), (m) => m.CommandPalette);
+const CampusInfoModal = lazyWithRetry(() => import('../components/CampusInfoCard.tsx'), (m) => m.CampusInfoModal);
+
+interface ModalErrorBoundaryProps {
+  modalName: string;
+  onRecover: () => void;
+  children: React.ReactNode;
+}
+
+class ModalErrorBoundary extends React.Component<ModalErrorBoundaryProps, { hasError: boolean }> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error): void {
+    reportError(`Lazy modal "${this.props.modalName}" failed to load`, error);
+    this.props.onRecover();
+  }
+
+  render(): React.ReactNode {
+    if (this.state.hasError) return null;
+    return this.props.children;
+  }
+}
 
 export const AppModals: React.FC = () => {
   const {
@@ -34,6 +61,7 @@ export const AppModals: React.FC = () => {
     themeMode,
     setThemeMode,
     uiToast,
+    showToast,
     dismissUiToast,
     isReportModalOpen,
     reportPrefill,
@@ -262,60 +290,92 @@ export const AppModals: React.FC = () => {
           document.body
         )}
       {isReportModalOpen && (
-        <Suspense fallback={null}>
-          <ReportModal
-            isOpen={isReportModalOpen}
-            onClose={closeReportModal}
-            onSubmitItem={itemsFeed.handleAddItem}
-            onDraftSaved={markDraftSaved}
-            onDraftCleared={markDraftCleared}
-            currentUser={authSession.currentUser}
-            existingItems={itemsFeed.mergedItems}
-            initialPrefill={reportPrefill}
-            onOpenLogin={() => {
-              closeReportModal();
-              setActiveTab('login');
-            }}
-          />
-        </Suspense>
+        <ModalErrorBoundary
+          modalName="ReportModal"
+          onRecover={() => {
+            closeReportModal();
+            showToast('Could not load the report form. Check your connection and try again.', { tone: 'warning' });
+          }}
+        >
+          <Suspense fallback={null}>
+            <ReportModal
+              isOpen={isReportModalOpen}
+              onClose={closeReportModal}
+              onSubmitItem={itemsFeed.handleAddItem}
+              onDraftSaved={markDraftSaved}
+              onDraftCleared={markDraftCleared}
+              currentUser={authSession.currentUser}
+              existingItems={itemsFeed.mergedItems}
+              initialPrefill={reportPrefill}
+              onOpenLogin={() => {
+                closeReportModal();
+                setActiveTab('login');
+              }}
+            />
+          </Suspense>
+        </ModalErrorBoundary>
       )}
 
       {editingItem && (
-        <Suspense fallback={null}>
-          <EditItemModal
-            item={editingItem}
-            onClose={() => setEditingItem(null)}
-            onSave={itemsFeed.handleEditItem}
-          />
-        </Suspense>
+        <ModalErrorBoundary
+          modalName="EditItemModal"
+          onRecover={() => {
+            setEditingItem(null);
+            showToast('Could not load the edit dialog. Check your connection and try again.', { tone: 'warning' });
+          }}
+        >
+          <Suspense fallback={null}>
+            <EditItemModal
+              item={editingItem}
+              onClose={() => setEditingItem(null)}
+              onSave={itemsFeed.handleEditItem}
+            />
+          </Suspense>
+        </ModalErrorBoundary>
       )}
 
       {selectedItemForClaim && (
-        <Suspense fallback={null}>
-          <ClaimModal
-            item={selectedItemForClaim}
-            currentUser={authSession.currentUser}
-            existingClaim={claimsState.claims.find(
-              (c) => c.itemId === selectedItemForClaim.id && c.claimantId === authSession.currentUser?.id
-            )}
-            onClose={() => setSelectedItemForClaim(null)}
-            onSuccessClaim={claimsState.handleClaimSuccess}
-            onResubmitClaim={claimsState.handleResubmitClaim}
-          />
-        </Suspense>
+        <ModalErrorBoundary
+          modalName="ClaimModal"
+          onRecover={() => {
+            setSelectedItemForClaim(null);
+            showToast('Could not load the claim dialog. Check your connection and try again.', { tone: 'warning' });
+          }}
+        >
+          <Suspense fallback={null}>
+            <ClaimModal
+              item={selectedItemForClaim}
+              currentUser={authSession.currentUser}
+              existingClaim={claimsState.claims.find(
+                (c) => c.itemId === selectedItemForClaim.id && c.claimantId === authSession.currentUser?.id
+              )}
+              onClose={() => setSelectedItemForClaim(null)}
+              onSuccessClaim={claimsState.handleClaimSuccess}
+              onResubmitClaim={claimsState.handleResubmitClaim}
+            />
+          </Suspense>
+        </ModalErrorBoundary>
       )}
 
       {activeChatTarget && (
-        <Suspense fallback={null}>
-          <ClaimChatModal
-            claim={claimsState.claims.find((c) => c.id === activeChatTarget.claim.id) || activeChatTarget.claim}
-            item={itemsFeed.mergedItems.find((i) => i.id === activeChatTarget.claim.itemId) || activeChatTarget.item}
-            currentUser={authSession.currentUser}
-            isDemoMode={authSession.isDemoMode}
-            onMessageSent={handleChatMessageSent}
-            onClose={closeChatModal}
-          />
-        </Suspense>
+        <ModalErrorBoundary
+          modalName="ClaimChatModal"
+          onRecover={() => {
+            closeChatModal();
+            showToast('Could not load handover chat. Check your connection and try again.', { tone: 'warning' });
+          }}
+        >
+          <Suspense fallback={null}>
+            <ClaimChatModal
+              claim={claimsState.claims.find((c) => c.id === activeChatTarget.claim.id) || activeChatTarget.claim}
+              item={itemsFeed.mergedItems.find((i) => i.id === activeChatTarget.claim.itemId) || activeChatTarget.item}
+              currentUser={authSession.currentUser}
+              isDemoMode={authSession.isDemoMode}
+              onMessageSent={handleChatMessageSent}
+              onClose={closeChatModal}
+            />
+          </Suspense>
+        </ModalErrorBoundary>
       )}
 
       <NotificationToast
@@ -336,49 +396,81 @@ export const AppModals: React.FC = () => {
       />
 
       {isPrivacyModalOpen && (
-        <Suspense fallback={null}>
-          <PrivacyModal isOpen={isPrivacyModalOpen} onClose={() => setIsPrivacyModalOpen(false)} />
-        </Suspense>
+        <ModalErrorBoundary
+          modalName="PrivacyModal"
+          onRecover={() => {
+            setIsPrivacyModalOpen(false);
+            showToast('Could not load privacy details. Check your connection and try again.', { tone: 'warning' });
+          }}
+        >
+          <Suspense fallback={null}>
+            <PrivacyModal isOpen={isPrivacyModalOpen} onClose={() => setIsPrivacyModalOpen(false)} />
+          </Suspense>
+        </ModalErrorBoundary>
       )}
 
       {isCampusInfoOpen && (
-        <Suspense fallback={null}>
-          <CampusInfoModal isOpen={isCampusInfoOpen} onClose={() => setIsCampusInfoOpen(false)} />
-        </Suspense>
+        <ModalErrorBoundary
+          modalName="CampusInfoModal"
+          onRecover={() => {
+            setIsCampusInfoOpen(false);
+            showToast('Could not load campus desk info. Check your connection and try again.', { tone: 'warning' });
+          }}
+        >
+          <Suspense fallback={null}>
+            <CampusInfoModal isOpen={isCampusInfoOpen} onClose={() => setIsCampusInfoOpen(false)} />
+          </Suspense>
+        </ModalErrorBoundary>
       )}
 
       {isCommandPaletteOpen && (
-        <Suspense fallback={null}>
-          <CommandPalette
-            isOpen={isCommandPaletteOpen}
-            onClose={() => setIsCommandPaletteOpen(false)}
-            canAccessAdmin={authSession.isPrivileged}
-            isSignedIn={Boolean(authSession.currentUser)}
-            themeMode={themeMode}
-            lowDataMode={lowDataMode}
-            onGoFeed={() => setActiveTab('feed')}
-            onGoActivity={() => setActiveTab('activity')}
-            onGoAdmin={() => setActiveTab('admin')}
-            onReportLost={() => openReportModal({ type: 'lost' })}
-            onReportFound={() => openReportModal({ type: 'found' })}
-            onSetThemeMode={setThemeMode}
-            onToggleLowData={() => setLowDataMode((prev) => !prev)}
-            onOpenCampusInfo={() => setIsCampusInfoOpen(true)}
-            onOpenGuide={() => openGuideModal()}
-            onOpenPrivacy={() => setIsPrivacyModalOpen(true)}
-          />
-        </Suspense>
+        <ModalErrorBoundary
+          modalName="CommandPalette"
+          onRecover={() => {
+            setIsCommandPaletteOpen(false);
+            showToast('Could not load quick jump menu. Check your connection and try again.', { tone: 'warning' });
+          }}
+        >
+          <Suspense fallback={null}>
+            <CommandPalette
+              isOpen={isCommandPaletteOpen}
+              onClose={() => setIsCommandPaletteOpen(false)}
+              canAccessAdmin={authSession.isPrivileged}
+              isSignedIn={Boolean(authSession.currentUser)}
+              themeMode={themeMode}
+              lowDataMode={lowDataMode}
+              onGoFeed={() => setActiveTab('feed')}
+              onGoActivity={() => setActiveTab('activity')}
+              onGoAdmin={() => setActiveTab('admin')}
+              onReportLost={() => openReportModal({ type: 'lost' })}
+              onReportFound={() => openReportModal({ type: 'found' })}
+              onSetThemeMode={setThemeMode}
+              onToggleLowData={() => setLowDataMode((prev) => !prev)}
+              onOpenCampusInfo={() => setIsCampusInfoOpen(true)}
+              onOpenGuide={() => openGuideModal()}
+              onOpenPrivacy={() => setIsPrivacyModalOpen(true)}
+            />
+          </Suspense>
+        </ModalErrorBoundary>
       )}
 
       {guideModalTab && (
-        <Suspense fallback={null}>
-          <GuideAndWhatsNewModal
-            isOpen={Boolean(guideModalTab)}
-            initialTab={guideModalTab}
-            onClose={closeGuideModal}
-            onStartReport={authSession.currentUser ? () => openReportModal(null) : undefined}
-          />
-        </Suspense>
+        <ModalErrorBoundary
+          modalName="GuideAndWhatsNewModal"
+          onRecover={() => {
+            closeGuideModal();
+            showToast("Could not load the Guide & What's New dialog. Tap Guide to try again.", { tone: 'warning' });
+          }}
+        >
+          <Suspense fallback={null}>
+            <GuideAndWhatsNewModal
+              isOpen={Boolean(guideModalTab)}
+              initialTab={guideModalTab}
+              onClose={closeGuideModal}
+              onStartReport={authSession.currentUser ? () => openReportModal(null) : undefined}
+            />
+          </Suspense>
+        </ModalErrorBoundary>
       )}
     </>
   );

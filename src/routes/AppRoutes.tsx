@@ -5,15 +5,16 @@
  * Route views, status banners, dev persona bar, and lazy page rendering.
  */
 
-import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { FeedView } from '../components/FeedView.tsx';
 import { getAppTabTransitionClass } from '../utils/chat.ts';
+import { lazyWithRetry } from '../utils/lazyWithRetry.ts';
 import { useAppContext } from '../providers/AppContext.tsx';
 
-const AdminPanel = lazy(() => import('../components/AdminPanel.tsx').then((m) => ({ default: m.AdminPanel })));
-const MyActivityView = lazy(() => import('../components/MyActivityView.tsx').then((m) => ({ default: m.MyActivityView })));
-const PublicItemPreviewCard = lazy(() => import('../components/PublicItemPreviewCard.tsx').then((m) => ({ default: m.PublicItemPreviewCard })));
-const LoginPage = lazy(() => import('../components/LoginPage.tsx').then((m) => ({ default: m.LoginPage })));
+const AdminPanel = lazyWithRetry(() => import('../components/AdminPanel.tsx'), (m) => m.AdminPanel);
+const MyActivityView = lazyWithRetry(() => import('../components/MyActivityView.tsx'), (m) => m.MyActivityView);
+const PublicItemPreviewCard = lazyWithRetry(() => import('../components/PublicItemPreviewCard.tsx'), (m) => m.PublicItemPreviewCard);
+const LoginPage = lazyWithRetry(() => import('../components/LoginPage.tsx'), (m) => m.LoginPage);
 
 const FeedLoadingSkeleton: React.FC = () => (
   <div role="status" aria-live="polite" className="space-y-5">
